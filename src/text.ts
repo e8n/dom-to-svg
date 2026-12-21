@@ -71,7 +71,8 @@ export function handleTextNode(textNode: Text, context: TraversalContext): void 
 			if (lineRange.collapsed) {
 				return
 			}
-			const lineRectangle = lineRange.getClientRects()[0]!
+			// The line can consist of multiple rectangles, e.g. one per bidirectional text run.
+			const lineRectangle = lineRange.getBoundingClientRect()
 			if (!doRectanglesIntersect(lineRectangle, context.options.captureArea)) {
 				return
 			}
@@ -91,7 +92,8 @@ export function handleTextNode(textNode: Text, context: TraversalContext): void 
 				textSpan.textContent = getRangeText(lineRange)
 			}
 
-			textSpan.setAttribute('x', lineRectangle.x.toString())
+			// With direction: rtl, the text is anchored at its right end (text-anchor: start)
+			textSpan.setAttribute('x', (styles.direction === 'rtl' ? lineRectangle.right : lineRectangle.x).toString())
 			textSpan.setAttribute('y', lineRectangle.bottom.toString()) // intentionally bottom because of dominant-baseline setting
 			textSpan.setAttribute('textLength', textWidth.toString())
 			textSpan.setAttribute('lengthAdjust', 'spacingAndGlyphs')
