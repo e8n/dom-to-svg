@@ -17,6 +17,7 @@ import { createRectangleMask, getCornerRadii } from './shapes.js'
 import { createBorders } from './borders.js'
 import { createBackgrounds, createCssMask } from './backgrounds.js'
 import { createBoxShadows } from './shadows.js'
+import { createCssFilter } from './filters.js'
 import { getListMarkerText } from './list.js'
 import {
 	createStackingLayers,
@@ -117,6 +118,33 @@ export function handleElement(element: Element, context: Readonly<TraversalConte
 		// Opacity
 		if (styles.opacity !== '1') {
 			svgContainer.setAttribute('opacity', styles.opacity)
+		}
+
+		// CSS filter
+		if (styles.filter && styles.filter !== 'none' && rectanglesIntersect) {
+			// The filter region needs to include overflowing descendants
+			let region = { left: bounds.left, top: bounds.top, right: bounds.right, bottom: bounds.bottom }
+			for (const descendant of element.querySelectorAll('*')) {
+				const rectangle = descendant.getBoundingClientRect()
+				if (rectangle.width > 0 && rectangle.height > 0) {
+					region = {
+						left: Math.min(region.left, rectangle.left),
+						top: Math.min(region.top, rectangle.top),
+						right: Math.max(region.right, rectangle.right),
+						bottom: Math.max(region.bottom, rectangle.bottom),
+					}
+				}
+			}
+			const filter = createCssFilter(
+				styles.filter,
+				{ x: region.left, y: region.top, width: region.right - region.left, height: region.bottom - region.top },
+				styles.color,
+				context
+			)
+			if (filter) {
+				svgContainer.append(filter)
+				svgContainer.setAttribute('filter', `url(#${filter.id})`)
+			}
 		}
 
 		// Accessibility

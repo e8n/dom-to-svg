@@ -1,0 +1,64 @@
+<!doctype html>
+<html>
+	<head>
+		<meta charset="utf-8" />
+		<style>
+			body {
+				margin: 0;
+				padding: 20px;
+				font: 18px sans-serif;
+			}
+			.box {
+				display: inline-block;
+				width: 100px;
+				height: 60px;
+				margin: 14px;
+				vertical-align: top;
+				background: linear-gradient(90deg, #e33, #33e);
+				color: #fff;
+			}
+			#blur {
+				filter: blur(3px);
+			}
+			#grayscale {
+				filter: grayscale(1);
+			}
+			#sepia {
+				filter: sepia(0.8);
+			}
+			#brightness {
+				filter: brightness(1.5) contrast(0.6);
+			}
+			#hue {
+				filter: hue-rotate(90deg) saturate(2);
+			}
+			#invert {
+				filter: invert(1);
+			}
+			#opacity {
+				filter: opacity(0.4);
+			}
+			#drop-shadow {
+				background: none;
+				filter: drop-shadow(4px 4px 3px rgba(0, 0, 0, 0.6));
+			}
+			#drop-shadow span {
+				display: inline-block;
+				width: 40px;
+				height: 40px;
+				background: #fa0;
+				border-radius: 50%;
+			}
+		</style>
+	</head>
+	<body>
+		<div class="box" id="blur">Blur</div>
+		<div class="box" id="grayscale">Grayscale</div>
+		<div class="box" id="sepia">Sepia</div>
+		<div class="box" id="brightness">Brightness</div>
+		<div class="box" id="hue">Hue</div>
+		<div class="box" id="invert">Invert</div>
+		<div class="box" id="opacity">Opacity</div>
+		<div class="box" id="drop-shadow"><span></span></div>
+	</body>
+</html>
