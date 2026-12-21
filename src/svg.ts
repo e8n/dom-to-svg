@@ -105,11 +105,13 @@ export function handleSvgElement(element: SVGElement, context: SvgTraversalConte
 		}
 
 		// Remove event handlers
-		for (const attribute of elementToAppend.attributes) {
+		for (const attribute of [...elementToAppend.attributes]) {
 			if (attribute.localName.startsWith('on')) {
 				elementToAppend.attributes.removeNamedItemNS(attribute.namespaceURI, attribute.localName)
 			} else if (attribute.localName === 'href' && attribute.value.startsWith('javascript:')) {
 				elementToAppend.attributes.removeNamedItemNS(attribute.namespaceURI, attribute.localName)
+			} else if (!attribute.namespaceURI && attribute.name.includes(':')) {
+				fixPrefixedAttribute(element, elementToAppend, attribute)
 			}
 		}
 
@@ -141,7 +143,8 @@ export function handleSvgElement(element: SVGElement, context: SvgTraversalConte
 				if (attribute.value.startsWith('#')) {
 					attribute.value = attribute.value.replace('#', `#${context.idPrefix}`)
 				}
-			} else if (URL_ID_REFERENCE_REGEX.test(attribute.value)) {
+			} else if (attribute.localName !== 'style' && URL_ID_REFERENCE_REGEX.test(attribute.value)) {
+				// (references in the style attribute are rewritten below)
 				attribute.value = rewriteUrlIdReferences(attribute.value, context)
 			}
 		}
@@ -259,6 +262,26 @@ const defaults: Record<(typeof graphicalPresentationAttributes)[number], string>
 /**
  * Prefixes all ID references of the form `url(#id)` in the given string.
  */
+/**
+ * The HTML parser does not support namespaces other than SVG, MathML and XLink. Attributes with other prefixes (e.g.
+ * `custom:data`) are parsed without a namespace and would be serialized with an undeclared prefix, making the SVG
+ * invalid. Moves them into their declared namespace, or removes them if the prefix is not declared.
+ */
+function fixPrefixedAttribute(element: Element, target: Element, attribute: Attr): void {
+	target.removeAttribute(attribute.name)
+	const prefix = attribute.name.slice(0, attribute.name.indexOf(':'))
+	if (prefix === 'xmlns' || prefix === 'xml') {
+		return
+	}
+	let namespace = element.lookupNamespaceURI(prefix)
+	for (let ancestor: Element | null = element; !namespace && ancestor; ancestor = ancestor.parentElement) {
+		namespace = ancestor.getAttribute(`xmlns:${prefix}`)
+	}
+	if (namespace) {
+		target.setAttributeNS(namespace, attribute.name, attribute.value)
+	}
+}
+
 function rewriteUrlIdReferences(value: string, { idPrefix }: Pick<SvgTraversalContext, 'idPrefix'>): string {
 	const parsedValue = cssValueParser(value)
 	parsedValue.walk(node => {

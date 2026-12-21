@@ -52,6 +52,24 @@
 			<g transform="translate(10 10)"><rect width="140" height="40" rx="8" fill="#eee" stroke="#333" /></g>
 			<text x="80" y="38" text-anchor="middle" font-size="20" font-family="sans-serif">SVG text</text>
 		</svg>
+		<!-- Gradient referenced from the style attribute (felixfbecker/dom-to-svg#165),
+		custom namespace (felixfbecker/dom-to-svg#174) -->
+		<svg id="inline-style" width="80" height="60" xmlns:custom="https://example.com/custom">
+			<defs>
+				<radialGradient id="style-gradient">
+					<stop offset="0" stop-color="#fff" />
+					<stop offset="1" stop-color="#3a3" />
+				</radialGradient>
+			</defs>
+			<rect width="80" height="60" style="fill: url(#style-gradient)" custom:data="value" />
+		</svg>
+		<!-- Nested SVG (felixfbecker/dom-to-svg#188) -->
+		<svg id="nested" width="80" height="60" viewBox="0 0 40 30">
+			<rect width="40" height="30" fill="#ddd" />
+			<svg x="10" y="5" width="20" height="20" viewBox="0 0 10 10">
+				<circle cx="5" cy="5" r="5" fill="#c00" />
+			</svg>
+		</svg>
 		<!-- preserveAspectRatio -->
 		<svg id="aspect" width="120" height="60" viewBox="0 0 10 10" preserveAspectRatio="xMaxYMid meet">
 			<rect width="10" height="10" fill="#c0c" />
