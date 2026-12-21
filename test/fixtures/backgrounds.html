@@ -1,0 +1,82 @@
+<!doctype html>
+<html>
+	<head>
+		<meta charset="utf-8" />
+		<style>
+			body {
+				margin: 0;
+				padding: 10px;
+				width: 600px;
+			}
+			.box {
+				display: inline-block;
+				width: 120px;
+				height: 70px;
+				margin: 6px;
+				vertical-align: top;
+			}
+			/* felixfbecker/dom-to-svg#190 */
+			#stops {
+				background: linear-gradient(90deg, #e33 0%, #e33 30%, #33e 30%, #33e 100%);
+			}
+			#angle {
+				background: linear-gradient(135deg, #fa0, #3a3 50%, #06c);
+			}
+			#corner {
+				background: linear-gradient(to top right, #fff, #357);
+			}
+			#repeating {
+				background: repeating-linear-gradient(45deg, #ddd 0 10px, #888 10px 20px);
+			}
+			#radial {
+				background: radial-gradient(circle at 30% 40%, #fff, #c00 60%, #300);
+			}
+			#ellipse {
+				background: radial-gradient(#fa0, transparent 70%), #eee;
+			}
+			#layers {
+				background: linear-gradient(rgba(0, 0, 255, 0.5), transparent), linear-gradient(90deg, #e33, #3a3);
+			}
+			#rounded {
+				background: linear-gradient(#3a3, #06c);
+				border-radius: 0 30px;
+			}
+			/* svg-screenshots#94 */
+			#position {
+				background: url(icon.png) no-repeat right 10px bottom 5px / 40px 40px #eee;
+			}
+			#center {
+				background: url(icon.png) no-repeat center / 40px #eee;
+			}
+			#sprite {
+				width: 32px;
+				height: 32px;
+				background: url(icon.png) -32px -32px / 96px 96px;
+			}
+			#tiles {
+				background: url(icon.png) repeat-x 0 50% / 30px 30px #eee;
+			}
+			#padding {
+				border: 8px solid #c00;
+				padding: 6px;
+				background: #ccc linear-gradient(#fa0, #fa0) content-box;
+				background-clip: content-box, padding-box;
+			}
+		</style>
+	</head>
+	<body>
+		<div class="box" id="stops"></div>
+		<div class="box" id="angle"></div>
+		<div class="box" id="corner"></div>
+		<div class="box" id="repeating"></div>
+		<div class="box" id="radial"></div>
+		<div class="box" id="ellipse"></div>
+		<div class="box" id="layers"></div>
+		<div class="box" id="rounded"></div>
+		<div class="box" id="position"></div>
+		<div class="box" id="center"></div>
+		<div class="box" id="sprite"></div>
+		<div class="box" id="tiles"></div>
+		<div class="box" id="padding"></div>
+	</body>
+</html>

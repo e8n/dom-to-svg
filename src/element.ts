@@ -1,13 +1,13 @@
 import cssValueParser from 'postcss-value-parser'
 
 import { getAccessibilityAttributes } from './accessibility.js'
-import { copyCssStyles, isVisible, isTransparent, parseCSSLength, unescapeStringValue } from './css.js'
+import { copyCssStyles, isVisible, unescapeStringValue } from './css.js'
 import { svgNamespace, isHTMLAnchorElement, isHTMLImageElement, isHTMLElement, isSVGSVGElement } from './dom.js'
 import { handleFormControl, isFormControlElement } from './forms.js'
 import { createReplacedContentImage } from './replaced.js'
-import { createRectangleMask, createRectangleShape, getCornerRadii } from './shapes.js'
+import { createRectangleMask, getCornerRadii } from './shapes.js'
 import { createBorders } from './borders.js'
-import { convertLinearGradient } from './gradients.js'
+import { createBackgrounds } from './backgrounds.js'
 import { getListMarkerText } from './list.js'
 import {
 	createStackingLayers,
@@ -296,102 +296,7 @@ function addBackgroundAndBorders(
 	context: Pick<TraversalContext, 'getUniqueId' | 'svgDocument'>
 ): void {
 	if (isVisible(styles)) {
-		if (
-			bounds.width > 0 &&
-			bounds.height > 0 &&
-			(!isTransparent(styles.backgroundColor) || styles.backgroundImage !== 'none')
-		) {
-			const box = createBackgroundBox(bounds, styles, context)
-			backgroundAndBordersContainer.append(box)
-			if (styles.backgroundImage !== 'none') {
-				const backgrounds = cssValueParser(styles.backgroundImage)
-					.nodes.filter(isTaggedUnionMember('type', 'function' as const))
-					.reverse()
-				const xBackgroundPositions = styles.backgroundPositionX.split(/\s*,\s*/g)
-				const yBackgroundPositions = styles.backgroundPositionY.split(/\s*,\s*/g)
-				const backgroundRepeats = styles.backgroundRepeat.split(/\s*,\s*/g)
-				for (const [index, backgroundNode] of backgrounds.entries()) {
-					const backgroundPositionX = parseCSSLength(xBackgroundPositions[index]!, bounds.width) ?? 0
-					const backgroundPositionY = parseCSSLength(yBackgroundPositions[index]!, bounds.height) ?? 0
-					const backgroundRepeat = backgroundRepeats[index]
-					if (backgroundNode.value === 'url' && backgroundNode.nodes[0]) {
-						const urlArgument = backgroundNode.nodes[0]
-						const image = context.svgDocument.createElementNS(svgNamespace, 'image')
-						image.id = context.getUniqueId('background-image') // read by inlineResources()
-						const [cssWidth = 'auto', cssHeight = 'auto'] = styles.backgroundSize.split(' ')
-						const backgroundWidth = parseCSSLength(cssWidth, bounds.width) ?? bounds.width
-						const backgroundHeight = parseCSSLength(cssHeight, bounds.height) ?? bounds.height
-						image.setAttribute('width', backgroundWidth.toString())
-						image.setAttribute('height', backgroundHeight.toString())
-						if (cssWidth !== 'auto' && cssHeight !== 'auto') {
-							image.setAttribute('preserveAspectRatio', 'none')
-						} else if (styles.backgroundSize === 'contain') {
-							image.setAttribute('preserveAspectRatio', 'xMidYMid meet')
-						} else if (styles.backgroundSize === 'cover') {
-							image.setAttribute('preserveAspectRatio', 'xMidYMid slice')
-						}
-						// Technically not correct, because relative URLs should be resolved relative to the stylesheet,
-						// not the page. But we have no means to know what stylesheet the style came from
-						// (unless we iterate through all rules in all style sheets and find the matching one).
-						const url = new URL(unescapeStringValue(urlArgument.value), window.location.href)
-						image.setAttribute('xlink:href', url.href)
-
-						if (
-							backgroundRepeat === 'no-repeat' ||
-							(backgroundPositionX === 0 &&
-								backgroundPositionY === 0 &&
-								backgroundWidth === bounds.width &&
-								backgroundHeight === bounds.height)
-						) {
-							image.setAttribute('x', bounds.x.toString())
-							image.setAttribute('y', bounds.y.toString())
-							backgroundAndBordersContainer.append(image)
-						} else {
-							image.setAttribute('x', '0')
-							image.setAttribute('y', '0')
-							const pattern = context.svgDocument.createElementNS(svgNamespace, 'pattern')
-							pattern.setAttribute('patternUnits', 'userSpaceOnUse')
-							pattern.setAttribute('patternContentUnits', 'userSpaceOnUse')
-							pattern.setAttribute('x', (bounds.x + backgroundPositionX).toString())
-							pattern.setAttribute('y', (bounds.y + backgroundPositionY).toString())
-							pattern.setAttribute(
-								'width',
-								(backgroundRepeat === 'repeat' || backgroundRepeat === 'repeat-x'
-									? backgroundWidth
-									: // If background shouldn't repeat on this axis, make the tile as big as the element so the repetition is cut off.
-										backgroundWidth + bounds.x + backgroundPositionX
-								).toString()
-							)
-							pattern.setAttribute(
-								'height',
-								(backgroundRepeat === 'repeat' || backgroundRepeat === 'repeat-y'
-									? backgroundHeight
-									: // If background shouldn't repeat on this axis, make the tile as big as the element so the repetition is cut off.
-										backgroundHeight + bounds.y + backgroundPositionY
-								).toString()
-							)
-							pattern.id = context.getUniqueId('pattern')
-							pattern.append(image)
-							box.before(pattern)
-							box.setAttribute('fill', `url(#${pattern.id})`)
-						}
-					} else if (/^(-webkit-)?linear-gradient$/.test(backgroundNode.value)) {
-						const linearGradientCss = cssValueParser.stringify(backgroundNode)
-						const svgLinearGradient = convertLinearGradient(linearGradientCss, context)
-						if (backgroundPositionX !== 0 || backgroundPositionY !== 0) {
-							svgLinearGradient.setAttribute(
-								'gradientTransform',
-								`translate(${backgroundPositionX}, ${backgroundPositionY})`
-							)
-						}
-						svgLinearGradient.id = context.getUniqueId('linear-gradient')
-						box.before(svgLinearGradient)
-						box.setAttribute('fill', `url(#${svgLinearGradient.id})`)
-					}
-				}
-			}
-		}
-
+		backgroundAndBordersContainer.append(...createBackgrounds(styles, bounds, window, context))
 		backgroundAndBordersContainer.append(...createBorders(styles, bounds, context))
 	}
 }
@@ -406,19 +311,6 @@ function createBox(bounds: DOMRectReadOnly, context: Pick<TraversalContext, 'svg
 	box.setAttribute('y', bounds.y.toString())
 
 	return box
-}
-
-/**
- * Creates the shape that is filled with the background, with the (per-corner) border radii.
- */
-function createBackgroundBox(
-	bounds: DOMRectReadOnly,
-	styles: CSSStyleDeclaration,
-	context: Pick<TraversalContext, 'svgDocument'>
-): SVGRectElement | SVGPathElement {
-	const background = createRectangleShape(bounds, getCornerRadii(styles, bounds), context)
-	background.setAttribute('fill', styles.backgroundColor || 'transparent')
-	return background
 }
 
 function createSvgAnchor(element: HTMLAnchorElement, context: Pick<TraversalContext, 'svgDocument'>): SVGAElement {

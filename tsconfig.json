@@ -15,10 +15,7 @@
 		"noUnusedLocals": true,
 		"skipLibCheck": true,
 		"noUncheckedIndexedAccess": true,
-		"types": [],
-		"paths": {
-			"gradient-parser": ["./src/types/gradient-parser/index.d.ts"]
-		}
+		"types": []
 	},
 	"include": ["src/**/*"],
 	"exclude": ["src/test/**/*"]
