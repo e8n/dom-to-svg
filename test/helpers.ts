@@ -17,7 +17,14 @@ export interface Capture {
 export async function capture(
 	page: Page,
 	fixture: string,
-	{ ready }: { ready?: () => unknown } = {}
+	{
+		ready,
+		inlineDirectly = false,
+	}: {
+		ready?: () => unknown
+		/** Inline resources on the generated SVG document instead of a parsed copy that is attached to the page */
+		inlineDirectly?: boolean
+	} = {}
 ): Promise<Capture> {
 	await page.goto(`/fixtures/${fixture}`)
 	await page.evaluate(() => document.fonts.ready)
@@ -26,11 +33,24 @@ export async function capture(
 	}
 	const pageScreenshot = await page.screenshot()
 	await page.addScriptTag({ url: '/dom-to-svg.js' })
-	const svg = await page.evaluate(async () => {
+	const svg = await page.evaluate(async inlineDirectly => {
 		const svgDocument = domToSvg.documentToSVG(document)
-		await domToSvg.inlineResources(svgDocument.documentElement)
-		return new XMLSerializer().serializeToString(svgDocument)
-	})
+		if (inlineDirectly) {
+			await domToSvg.inlineResources(svgDocument.documentElement)
+			return new XMLSerializer().serializeToString(svgDocument)
+		}
+		// Like svg-screenshots: parse the SVG and attach it to a document, so that it has a window for
+		// getComputedStyle() (needed to inline SVG images).
+		const parsed = new DOMParser().parseFromString(new XMLSerializer().serializeToString(svgDocument), 'image/svg+xml')
+		const svgElement = document.adoptNode(parsed.documentElement)
+		document.body.append(svgElement)
+		try {
+			await domToSvg.inlineResources(svgElement)
+			return new XMLSerializer().serializeToString(svgElement)
+		} finally {
+			svgElement.remove()
+		}
+	}, inlineDirectly)
 	return { svg, pageScreenshot }
 }
 
