@@ -51,3 +51,17 @@ export function assert(condition: any, message: string): asserts condition {
 		throw new Error(message)
 	}
 }
+
+/**
+ * Returns the rectangle of the canvas of a document, which covers the viewport and the whole document.
+ */
+export function getCanvasRectangle(document: Document): DOMRectReadOnly {
+	const window = document.defaultView as Window & typeof globalThis
+	const { documentElement } = document
+	const bounds = documentElement.getBoundingClientRect()
+	const left = Math.min(0, bounds.left)
+	const top = Math.min(0, bounds.top)
+	const right = Math.max(window.innerWidth, bounds.left + documentElement.scrollWidth)
+	const bottom = Math.max(window.innerHeight, bounds.top + documentElement.scrollHeight)
+	return new window.DOMRectReadOnly(left, top, right - left, bottom - top)
+}

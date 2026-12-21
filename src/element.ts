@@ -1,7 +1,7 @@
 import cssValueParser from 'postcss-value-parser'
 
 import { getAccessibilityAttributes } from './accessibility.js'
-import { copyCssStyles, isVisible, unescapeStringValue } from './css.js'
+import { copyCssStyles, isTransparent, isVisible, unescapeStringValue } from './css.js'
 import {
 	svgNamespace,
 	isHTMLAnchorElement,
@@ -30,7 +30,7 @@ import {
 import { handleSvgNode } from './svg.js'
 import { removeTransform } from './transform.js'
 import { getRenderedChildNodes, getShadowRoot, TraversalContext, walkNode } from './traversal.js'
-import { doRectanglesIntersect, isTaggedUnionMember } from './util.js'
+import { doRectanglesIntersect, getCanvasRectangle, isTaggedUnionMember } from './util.js'
 
 export function handleElement(element: Element, context: Readonly<TraversalContext>): void {
 	const cleanupFunctions: (() => void)[] = []
@@ -185,7 +185,7 @@ export function handleElement(element: Element, context: Readonly<TraversalConte
 		}
 
 		if (rectanglesIntersect) {
-			addBackgroundAndBorders(styles, bounds, backgroundContainer, window, context)
+			addBackgroundAndBorders(element, styles, bounds, backgroundContainer, window, context)
 		}
 
 		// If element is overflow: hidden, create a masking rectangle to hide any overflowing content of any descendants.
@@ -369,6 +369,7 @@ function handleListMarker(
 }
 
 function addBackgroundAndBorders(
+	element: Element,
 	styles: CSSStyleDeclaration,
 	bounds: DOMRect,
 	backgroundAndBordersContainer: SVGElement,
@@ -379,11 +380,37 @@ function addBackgroundAndBorders(
 		const shadows = createBoxShadows(styles, bounds, context)
 		backgroundAndBordersContainer.append(
 			...shadows.outer,
-			...createBackgrounds(styles, bounds, window, context),
+			...createElementBackgrounds(element, styles, bounds, window, context),
 			...shadows.inner,
 			...createBorders(styles, bounds, context)
 		)
 	}
+}
+
+/**
+ * Creates the backgrounds of an element, considering that the background of the root element (or of the <body> if
+ * the root element has none) is painted on the whole canvas.
+ * @see https://drafts.csswg.org/css-backgrounds-3/#special-backgrounds
+ */
+function createElementBackgrounds(
+	element: Element,
+	styles: CSSStyleDeclaration,
+	bounds: DOMRect,
+	window: Window,
+	context: Pick<TraversalContext, 'getUniqueId' | 'svgDocument'>
+): SVGElement[] {
+	const { documentElement, body } = element.ownerDocument
+	if (element !== documentElement && element !== body) {
+		return createBackgrounds(styles, bounds, window, context)
+	}
+	const rootStyles = element === documentElement ? styles : window.getComputedStyle(documentElement)
+	const rootHasBackground = !isTransparent(rootStyles.backgroundColor) || rootStyles.backgroundImage !== 'none'
+	if (element === body) {
+		// The body's background is propagated to the canvas if the root element has none
+		return rootHasBackground ? createBackgrounds(styles, bounds, window, context) : []
+	}
+	const backgroundStyles = rootHasBackground || !body ? styles : window.getComputedStyle(body)
+	return createBackgrounds(backgroundStyles, getCanvasRectangle(element.ownerDocument), window, context)
 }
 
 function createBox(bounds: DOMRectReadOnly, context: Pick<TraversalContext, 'svgDocument'>): SVGRectElement {

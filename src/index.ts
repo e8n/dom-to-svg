@@ -5,12 +5,19 @@ import { isCSSFontFaceRule, isCSSImportRule, unescapeStringValue } from './css.j
 import { svgNamespace, xlinkNamespace } from './dom.js'
 import { createStackingLayers } from './stacking.js'
 import { DomToSvgOptions, walkNode } from './traversal.js'
-import { createIdGenerator } from './util.js'
+import { createIdGenerator, getCanvasRectangle } from './util.js'
 
 export { DomToSvgOptions }
 
+/**
+ * Converts the whole document to SVG. By default, the SVG covers the canvas of the document: the whole document, and
+ * at least the viewport.
+ */
 export function documentToSVG(document: Document, options?: DomToSvgOptions): XMLDocument {
-	return elementToSVG(document.documentElement, options)
+	return elementToSVG(document.documentElement, {
+		...options,
+		captureArea: options?.captureArea ?? getCanvasRectangle(document),
+	})
 }
 
 export function elementToSVG(element: Element, options?: DomToSvgOptions): XMLDocument {
