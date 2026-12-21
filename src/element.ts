@@ -15,7 +15,7 @@ import { handleFormControl, isFormControlElement } from './forms.js'
 import { createReplacedContentImage, getCanvasDataUrl, getVideoImage } from './replaced.js'
 import { createRectangleMask, getCornerRadii } from './shapes.js'
 import { createBorders } from './borders.js'
-import { createBackgrounds } from './backgrounds.js'
+import { createBackgrounds, createCssMask } from './backgrounds.js'
 import { createBoxShadows } from './shadows.js'
 import { getListMarkerText } from './list.js'
 import {
@@ -181,6 +181,21 @@ export function handleElement(element: Element, context: Readonly<TraversalConte
 				...childContext,
 				ancestorMasks: [{ mask, forElement: element }, ...childContext.ancestorMasks],
 			}
+		}
+
+		// CSS mask-image, e.g. for icons
+		const cssMask = rectanglesIntersect && createCssMask(styles, bounds, window, context)
+		if (cssMask) {
+			const overflowMask = svgContainer.getAttribute('mask')
+			if (overflowMask) {
+				// Intersect with the overflow mask
+				const group = context.svgDocument.createElementNS(svgNamespace, 'g')
+				group.setAttribute('mask', overflowMask)
+				group.append(...cssMask.childNodes)
+				cssMask.append(group)
+			}
+			svgContainer.append(cssMask)
+			svgContainer.setAttribute('mask', `url(#${cssMask.id})`)
 		}
 
 		if (

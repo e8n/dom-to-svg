@@ -70,8 +70,11 @@ const contains = (outer: Rectangle, inner: Rectangle): boolean =>
 	outer.x + outer.width >= inner.x + inner.width - 0.01 &&
 	outer.y + outer.height >= inner.y + inner.height - 0.01
 
-const toBox = (value: string, fallback: Box): Box =>
-	value === 'border-box' || value === 'padding-box' || value === 'content-box' ? value : fallback
+function toBox(value: string, fallback: Box): Box {
+	// -webkit-mask-clip/origin use the old values without -box
+	const box = /^(border|padding|content)$/.test(value) ? `${value}-box` : value
+	return box === 'border-box' || box === 'padding-box' || box === 'content-box' ? box : fallback
+}
 
 /**
  * Returns the intrinsic size of an image, if it is known without waiting for it to load
@@ -182,47 +185,67 @@ function createTileContent(
 	return { content: rectangle, definitions: [gradient] }
 }
 
+/** The values of the background-* or mask-* properties, split into lists */
+interface LayerProperties {
+	layers: cssValueParser.FunctionNode[]
+	clips: string[]
+	origins: string[]
+	sizes: string[]
+	repeats: string[]
+	positionsX: string[]
+	positionsY: string[]
+	defaultOrigin: Box
+}
+
+const parseLayers = (image: string): cssValueParser.FunctionNode[] =>
+	!image || image === 'none'
+		? []
+		: cssValueParser(image).nodes.filter((node): node is cssValueParser.FunctionNode => node.type === 'function')
+
+const getBackgroundProperties = (styles: CSSStyleDeclaration): LayerProperties => ({
+	layers: parseLayers(styles.backgroundImage),
+	clips: splitList(styles.backgroundClip),
+	origins: splitList(styles.backgroundOrigin),
+	sizes: splitList(styles.backgroundSize),
+	repeats: splitList(styles.backgroundRepeat),
+	positionsX: splitList(styles.backgroundPositionX),
+	positionsY: splitList(styles.backgroundPositionY),
+	defaultOrigin: 'padding-box',
+})
+
+function getMaskProperties(styles: CSSStyleDeclaration): LayerProperties {
+	// Chrome only supports some of the mask properties unprefixed
+	const get = (name: string): string =>
+		styles.getPropertyValue(`mask-${name}`) || styles.getPropertyValue(`-webkit-mask-${name}`)
+	const positions = splitList(get('position'))
+	return {
+		layers: parseLayers(get('image')),
+		clips: splitList(get('clip')),
+		origins: splitList(get('origin')),
+		sizes: splitList(get('size')),
+		repeats: splitList(get('repeat')),
+		positionsX: get('position-x') ? splitList(get('position-x')) : positions.map(position => position.split(' ')[0]!),
+		positionsY: get('position-y')
+			? splitList(get('position-y'))
+			: positions.map(position => position.split(' ')[1] ?? '50%'),
+		defaultOrigin: 'border-box',
+	}
+}
+
 /**
- * Creates the SVG elements for the background color and all background layers of an element.
+ * Creates the SVG elements for the layers of background-image or mask-image.
  */
-export function createBackgrounds(
-	styles: CSSStyleDeclaration,
-	bounds: DOMRectReadOnly,
+function createLayers(
+	properties: LayerProperties,
+	boxes: Record<Box, BoxGeometry>,
 	window: Window,
 	context: Pick<TraversalContext, 'getUniqueId' | 'svgDocument'>
 ): SVGElement[] {
-	if (bounds.width <= 0 || bounds.height <= 0) {
-		return []
-	}
-	const boxes = getBoxes(styles, bounds)
-	const layers =
-		styles.backgroundImage === 'none'
-			? []
-			: cssValueParser(styles.backgroundImage).nodes.filter(
-					(node): node is cssValueParser.FunctionNode => node.type === 'function'
-				)
-	const clips = splitList(styles.backgroundClip)
-	const origins = splitList(styles.backgroundOrigin)
-	const sizes = splitList(styles.backgroundSize)
-	const repeats = splitList(styles.backgroundRepeat)
-	const positionsX = splitList(styles.backgroundPositionX)
-	const positionsY = splitList(styles.backgroundPositionY)
-
 	const elements: SVGElement[] = []
-
-	// The background color is painted below all layers in the clip area of the bottom layer.
-	if (!isTransparent(styles.backgroundColor)) {
-		const lastClip = toBox(getListItem(clips, Math.max(layers.length, clips.length) - 1), 'border-box')
-		const { rectangle, radii } = boxes[lastClip]
-		const background = createRectangleShape(rectangle, radii, context)
-		background.setAttribute('fill', styles.backgroundColor)
-		elements.push(background)
-	}
-
 	// The first layer is the top-most
-	for (const [index, layer] of [...layers.entries()].reverse()) {
-		const clip = boxes[toBox(getListItem(clips, index), 'border-box')]
-		const area = boxes[toBox(getListItem(origins, index), 'padding-box')].rectangle
+	for (const [index, layer] of [...properties.layers.entries()].reverse()) {
+		const clip = boxes[toBox(getListItem(properties.clips, index), 'border-box')]
+		const area = boxes[toBox(getListItem(properties.origins, index), properties.defaultOrigin)].rectangle
 		if (clip.rectangle.width <= 0 || clip.rectangle.height <= 0 || area.width <= 0 || area.height <= 0) {
 			continue
 		}
@@ -230,13 +253,13 @@ export function createBackgrounds(
 			layer.value === 'url' && layer.nodes[0]
 				? getImageSize(new URL(unescapeStringValue(layer.nodes[0].value), window.location.href).href, window)
 				: undefined
-		const tile = getTileSize(getListItem(sizes, index), area, intrinsic)
+		const tile = getTileSize(getListItem(properties.sizes, index), area, intrinsic)
 		if (tile.width <= 0 || tile.height <= 0) {
 			continue
 		}
-		const [repeatX, repeatY] = parseRepeat(getListItem(repeats, index))
-		const x = area.x + resolvePosition(getListItem(positionsX, index), area.width, tile.width)
-		const y = area.y + resolvePosition(getListItem(positionsY, index), area.height, tile.height)
+		const [repeatX, repeatY] = parseRepeat(getListItem(properties.repeats, index))
+		const x = area.x + resolvePosition(getListItem(properties.positionsX, index), area.width, tile.width)
+		const y = area.y + resolvePosition(getListItem(properties.positionsY, index), area.height, tile.height)
 		const tileRectangle = { x, y, ...tile }
 		const clipRectangle = clip.rectangle
 
@@ -297,4 +320,56 @@ export function createBackgrounds(
 		elements.push(pattern, shape)
 	}
 	return elements
+}
+
+/**
+ * Creates the SVG elements for the background color and all background layers of an element.
+ */
+export function createBackgrounds(
+	styles: CSSStyleDeclaration,
+	bounds: DOMRectReadOnly,
+	window: Window,
+	context: Pick<TraversalContext, 'getUniqueId' | 'svgDocument'>
+): SVGElement[] {
+	if (bounds.width <= 0 || bounds.height <= 0) {
+		return []
+	}
+	const boxes = getBoxes(styles, bounds)
+	const properties = getBackgroundProperties(styles)
+	const elements: SVGElement[] = []
+
+	// The background color is painted below all layers in the clip area of the bottom layer.
+	if (!isTransparent(styles.backgroundColor)) {
+		const lastIndex = Math.max(properties.layers.length, properties.clips.length) - 1
+		const { rectangle, radii } = boxes[toBox(getListItem(properties.clips, lastIndex), 'border-box')]
+		const background = createRectangleShape(rectangle, radii, context)
+		background.setAttribute('fill', styles.backgroundColor)
+		elements.push(background)
+	}
+	elements.push(...createLayers(properties, boxes, window, context))
+	return elements
+}
+
+/**
+ * Creates an SVG mask for the CSS mask-image of an element, or returns `undefined` if the element has no mask.
+ */
+export function createCssMask(
+	styles: CSSStyleDeclaration,
+	bounds: DOMRectReadOnly,
+	window: Window,
+	context: Pick<TraversalContext, 'getUniqueId' | 'svgDocument'>
+): SVGMaskElement | undefined {
+	const properties = getMaskProperties(styles)
+	if (properties.layers.length === 0) {
+		return undefined
+	}
+	const mask = context.svgDocument.createElementNS(svgNamespace, 'mask')
+	mask.id = context.getUniqueId('css-mask')
+	// CSS masks with images use the alpha channel by default (mask-mode: match-source)
+	const mode = styles.getPropertyValue('mask-mode')
+	mask.setAttribute('mask-type', mode === 'luminance' ? 'luminance' : 'alpha')
+	if (bounds.width > 0 && bounds.height > 0) {
+		mask.append(...createLayers(properties, getBoxes(styles, bounds), window, context))
+	}
+	return mask
 }
