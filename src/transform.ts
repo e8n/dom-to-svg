@@ -6,8 +6,9 @@ interface ElementWithStyle extends Element {
 	style: CSSStyleDeclaration
 }
 
+// Not `instanceof`, which fails for objects of the page in Firefox content scripts (Xray wrappers)
 const hasStyle = (element: Element): element is ElementWithStyle =>
-	'style' in element && element.style instanceof Object
+	typeof (element as Partial<ElementWithStyle>).style?.setProperty === 'function'
 
 /**
  * Returns whether the element has a CSS transform (including the individual transform properties).
