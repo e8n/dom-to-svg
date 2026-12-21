@@ -4,7 +4,7 @@ import cssValueParser from 'postcss-value-parser'
 import { unescapeStringValue } from './css.js'
 import { isSVGImageElement, isSVGStyleElement, svgNamespace, xlinkNamespace } from './dom.js'
 import { handleSvgNode } from './svg.js'
-import { withTimeout, assert } from './util.js'
+import { assert } from './util.js'
 
 /**
  * Inlines all external resources of the given element, such as fonts and images.
@@ -49,7 +49,7 @@ async function inlineResourcesAttached(element: Element): Promise<void> {
 		(async () => {
 			if (isSVGImageElement(element)) {
 				const href = getHref(element)
-				const blob = await withTimeout(10000, `Timeout fetching ${href}`, () => fetchResource(href))
+				const blob = await fetchResource(href)
 				if (blob.type === 'image/svg+xml') {
 					// If the image is an SVG, inline it into the output SVG.
 					// Some tools (e.g. Figma) do not support nested SVG.
@@ -146,7 +146,7 @@ async function inlineCssFontUrlArgumentNode(
 ): Promise<void> {
 	try {
 		const url = new URL(unescapeStringValue(urlArgumentNode.value))
-		const blob = await withTimeout(10000, `Timeout fetching ${url.href}`, () => fetchResource(url.href))
+		const blob = await fetchResource(url.href)
 		const fontType = await getFontType(blob)
 		if (!fontType) {
 			throw new Error(
@@ -204,7 +204,7 @@ async function getFontType(blob: Blob): Promise<string | undefined> {
  * resolved to absolute URLs.
  */
 async function fetchFontFaceRules(href: string, depth = 0): Promise<string> {
-	const response = await withTimeout(10000, `Timeout fetching ${href}`, () => fetchResource(href))
+	const response = await fetchResource(href)
 	const stylesheet = postcss.parse(await response.text())
 	const rules: string[] = []
 	const imports: Promise<string>[] = []
@@ -241,15 +241,28 @@ async function fetchFontFaceRules(href: string, depth = 0): Promise<string> {
 	return [...(await Promise.all(imports)), ...rules].filter(Boolean).join('\n')
 }
 
+const FETCH_TIMEOUT = 10000
+
+/**
+ * Fetches a resource. Gives up after a timeout, which covers reading the body.
+ *
+ * The request is aborted on timeout. Otherwise it would keep a connection open, and browsers only open a few
+ * connections per host, so later requests to the same host (e.g. of later captures in a long-lived extension
+ * page) would wait for them and time out, too.
+ */
 async function fetchResource(url: string): Promise<Blob> {
 	assert(url, 'No URL passed')
-	const headers = new Headers()
-	const response = await fetch(url, { headers })
-	if (!response.ok) {
-		throw new Error(response.statusText)
+	const controller = new AbortController()
+	const timeout = setTimeout(() => controller.abort(new Error(`Timeout fetching ${url}`)), FETCH_TIMEOUT)
+	try {
+		const response = await fetch(url, { signal: controller.signal })
+		if (!response.ok) {
+			throw new Error(response.statusText)
+		}
+		return await response.blob()
+	} finally {
+		clearTimeout(timeout)
 	}
-	const blob = await response.blob()
-	return blob
 }
 
 async function blobToDataURL(blob: Blob): Promise<URL> {

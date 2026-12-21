@@ -28,13 +28,6 @@ export function diagonale(box: DOMRectReadOnly): number {
 	return Math.sqrt(box.width ** 2 + box.height ** 2)
 }
 
-export function withTimeout<T>(timeout: number, message: string, func: () => Promise<T>): Promise<T> {
-	return Promise.race([
-		func(),
-		new Promise<never>((resolve, reject) => setTimeout(() => reject(new Error(message)), timeout)),
-	])
-}
-
 /**
  * Type guard to check if an object is a specific member of a tagged union type.
  *
