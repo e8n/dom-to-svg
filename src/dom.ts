@@ -33,6 +33,10 @@ export const isHTMLLabelElement = (element: Element): element is HTMLLabelElemen
 	element.tagName === 'LABEL' && isHTMLElement(element)
 export const isHTMLImageElement = (element: Element): element is HTMLImageElement =>
 	element.tagName === 'IMG' && isHTMLElement(element)
+export const isHTMLCanvasElement = (element: Element): element is HTMLCanvasElement =>
+	element.tagName === 'CANVAS' && isHTMLElement(element)
+export const isHTMLVideoElement = (element: Element): element is HTMLVideoElement =>
+	element.tagName === 'VIDEO' && isHTMLElement(element)
 export const isHTMLInputElement = (element: Element): element is HTMLInputElement =>
 	element.tagName === 'INPUT' && isHTMLElement(element)
 export const hasLabels = (element: HTMLElement): element is HTMLElement & Pick<HTMLInputElement, 'labels'> =>

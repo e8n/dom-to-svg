@@ -1,0 +1,64 @@
+<!doctype html>
+<html>
+	<head>
+		<meta charset="utf-8" />
+		<style>
+			body {
+				margin: 0;
+				padding: 10px;
+			}
+			canvas,
+			video {
+				margin: 6px;
+				vertical-align: top;
+			}
+			#rounded {
+				border-radius: 20px;
+				width: 120px;
+				height: 80px;
+				object-fit: cover;
+			}
+			video {
+				width: 160px;
+				height: 90px;
+				background: #000;
+			}
+		</style>
+	</head>
+	<body>
+		<canvas id="drawing" width="120" height="80"></canvas>
+		<canvas id="rounded" width="120" height="120"></canvas>
+		<video id="poster" poster="icon.png"></video>
+		<video id="playing" muted></video>
+		<script>
+			for (const canvas of document.querySelectorAll('canvas')) {
+				const context = canvas.getContext('2d')
+				context.fillStyle = '#357'
+				context.fillRect(0, 0, canvas.width, canvas.height)
+				context.fillStyle = '#fa0'
+				context.beginPath()
+				context.arc(canvas.width / 2, canvas.height / 2, 30, 0, Math.PI * 2)
+				context.fill()
+			}
+			// A video showing a frame
+			const source = document.createElement('canvas')
+			source.width = 64
+			source.height = 48
+			const sourceContext = source.getContext('2d')
+			const draw = () => {
+				sourceContext.fillStyle = '#3a3'
+				sourceContext.fillRect(0, 0, 64, 48)
+				sourceContext.fillStyle = '#fff'
+				sourceContext.fillRect(16, 12, 32, 24)
+			}
+			draw()
+			const video = document.getElementById('playing')
+			video.srcObject = source.captureStream()
+			window.videoPlaying = new Promise(resolve => {
+				const interval = setInterval(draw, 50)
+				video.addEventListener('playing', () => setTimeout(resolve, 200), { once: true })
+			})
+			video.play()
+		</script>
+	</body>
+</html>

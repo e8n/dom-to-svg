@@ -2,9 +2,17 @@ import cssValueParser from 'postcss-value-parser'
 
 import { getAccessibilityAttributes } from './accessibility.js'
 import { copyCssStyles, isVisible, unescapeStringValue } from './css.js'
-import { svgNamespace, isHTMLAnchorElement, isHTMLImageElement, isHTMLElement, isSVGSVGElement } from './dom.js'
+import {
+	svgNamespace,
+	isHTMLAnchorElement,
+	isHTMLCanvasElement,
+	isHTMLImageElement,
+	isHTMLElement,
+	isHTMLVideoElement,
+	isSVGSVGElement,
+} from './dom.js'
 import { handleFormControl, isFormControlElement } from './forms.js'
-import { createReplacedContentImage } from './replaced.js'
+import { createReplacedContentImage, getCanvasDataUrl, getVideoImage } from './replaced.js'
 import { createRectangleMask, getCornerRadii } from './shapes.js'
 import { createBorders } from './borders.js'
 import { createBackgrounds } from './backgrounds.js'
@@ -202,6 +210,22 @@ export function handleElement(element: Element, context: Readonly<TraversalConte
 				if (element.alt) {
 					image.setAttribute('aria-label', element.alt)
 				}
+				svgContainer.append(...(mask ? [mask] : []), image)
+			}
+		} else if (isHTMLCanvasElement(element) || isHTMLVideoElement(element)) {
+			const content = isHTMLCanvasElement(element)
+				? { href: getCanvasDataUrl(element), naturalWidth: element.width, naturalHeight: element.height }
+				: getVideoImage(element)
+			if (content?.href && isVisible(styles)) {
+				const { image, mask } = createReplacedContentImage(
+					content.href,
+					content.naturalWidth,
+					content.naturalHeight,
+					styles,
+					bounds,
+					id,
+					context
+				)
 				svgContainer.append(...(mask ? [mask] : []), image)
 			}
 		} else if (isFormControlElement(element)) {

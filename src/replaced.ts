@@ -92,3 +92,46 @@ export function createReplacedContentImage(
 	svgImage.setAttribute('mask', `url(#${mask.id})`)
 	return { image: svgImage, mask }
 }
+
+/**
+ * Returns a data: URL of the current content of a canvas, or `undefined` if it can't be read (e.g. tainted by
+ * cross-origin images).
+ */
+export function getCanvasDataUrl(canvas: HTMLCanvasElement): string | undefined {
+	try {
+		return canvas.toDataURL('image/png')
+	} catch (error) {
+		console.error('Could not read canvas content', canvas, error)
+		return undefined
+	}
+}
+
+/**
+ * Returns the image to display for a video: the current frame, or the poster if no frame is shown yet.
+ */
+export function getVideoImage(
+	video: HTMLVideoElement
+): { href: string; naturalWidth: number; naturalHeight: number } | undefined {
+	const showsPoster =
+		video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA || (video.played.length === 0 && video.currentTime === 0)
+	if (!showsPoster || !video.poster) {
+		if (video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA && video.videoWidth > 0) {
+			try {
+				const canvas = video.ownerDocument.createElement('canvas')
+				canvas.width = video.videoWidth
+				canvas.height = video.videoHeight
+				canvas.getContext('2d')!.drawImage(video, 0, 0)
+				return { href: canvas.toDataURL('image/png'), naturalWidth: video.videoWidth, naturalHeight: video.videoHeight }
+			} catch (error) {
+				// Cross-origin video without CORS
+				console.error('Could not read video frame', video, error)
+			}
+		}
+	}
+	if (!video.poster) {
+		return undefined
+	}
+	const poster = new (video.ownerDocument.defaultView as Window & typeof globalThis).Image()
+	poster.src = video.poster
+	return { href: video.poster, naturalWidth: poster.naturalWidth, naturalHeight: poster.naturalHeight }
+}
