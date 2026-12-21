@@ -12,14 +12,8 @@ import {
 	getBorderRadiiForSide,
 	calculateOverlappingCurvesFactor,
 } from './css.js'
-import {
-	svgNamespace,
-	isHTMLAnchorElement,
-	isHTMLImageElement,
-	isHTMLInputElement,
-	isHTMLElement,
-	isSVGSVGElement,
-} from './dom.js'
+import { svgNamespace, isHTMLAnchorElement, isHTMLImageElement, isHTMLElement, isSVGSVGElement } from './dom.js'
+import { handleFormControl, isFormControlElement } from './forms.js'
 import { convertLinearGradient } from './gradients.js'
 import { getListMarkerText } from './list.js'
 import {
@@ -31,7 +25,6 @@ import {
 	cleanupStackingLayerChildren,
 } from './stacking.js'
 import { handleSvgNode } from './svg.js'
-import { copyTextStyles } from './text.js'
 import { TraversalContext, walkNode } from './traversal.js'
 import { doRectanglesIntersect, isTaggedUnionMember } from './util.js'
 
@@ -210,23 +203,10 @@ export function handleElement(element: Element, context: Readonly<TraversalConte
 				svgImage.setAttribute('aria-label', element.alt)
 			}
 			svgContainer.append(svgImage)
-		} else if (rectanglesIntersect && isHTMLInputElement(element) && bounds.width > 0 && bounds.height > 0) {
-			// Handle button labels or input field content
-			if (element.value) {
-				const svgTextElement = context.svgDocument.createElementNS(svgNamespace, 'text')
-				copyTextStyles(styles, svgTextElement)
-				svgTextElement.setAttribute('dominant-baseline', 'central')
-				svgTextElement.setAttribute('xml:space', 'preserve')
-				svgTextElement.setAttribute(
-					'x',
-					(bounds.x + (parseCSSLength(styles.paddingLeft, bounds.width) ?? 0)).toString()
-				)
-				const top = bounds.top + (parseCSSLength(styles.paddingTop, bounds.height) ?? 0)
-				const bottom = bounds.bottom + (parseCSSLength(styles.paddingBottom, bounds.height) ?? 0)
-				const middle = (top + bottom) / 2
-				svgTextElement.setAttribute('y', middle.toString())
-				svgTextElement.textContent = element.value
-				childContext.stackingLayers.inFlowInlineLevelNonPositionedDescendants.append(svgTextElement)
+		} else if (isFormControlElement(element)) {
+			// Form controls render their content natively, their children (e.g. <option>s) are not rendered as-is.
+			if (rectanglesIntersect && bounds.width > 0 && bounds.height > 0 && isVisible(styles)) {
+				handleFormControl(element, styles, bounds, svgContainer, childContext)
 			}
 		} else if (rectanglesIntersect && isSVGSVGElement(element) && isVisible(styles)) {
 			handleSvgNode(element, { ...childContext, idPrefix: `${id}-` })

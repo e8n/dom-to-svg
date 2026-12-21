@@ -1,0 +1,49 @@
+<!doctype html>
+<html>
+	<head>
+		<meta charset="utf-8" />
+		<style>
+			body {
+				margin: 0;
+				padding: 10px;
+				font: 14px sans-serif;
+			}
+			div {
+				margin: 6px 0;
+			}
+			.custom {
+				appearance: none;
+				width: 16px;
+				height: 16px;
+				border: 2px solid #c00;
+			}
+		</style>
+	</head>
+	<body>
+		<div><input id="text" value="text input" /> <input id="placeholder" placeholder="Placeholder" /></div>
+		<div><input id="password" type="password" value="secret" /> <input id="number" type="number" value="42" /></div>
+		<div>
+			<input id="checked" type="checkbox" checked /> <input id="unchecked" type="checkbox" />
+			<input id="radio" type="radio" checked /> <input id="custom" class="custom" type="checkbox" checked />
+		</div>
+		<div>
+			<select id="select">
+				<option>First</option>
+				<option selected>Selected option</option>
+			</select>
+			<select id="listbox" size="3">
+				<option>Alpha</option>
+				<option>Beta</option>
+				<option>Gamma</option>
+			</select>
+		</div>
+		<div>
+			<textarea id="textarea" rows="3" cols="20">
+Line one
+Line two</textarea>
+		</div>
+		<div>
+			<input id="submit" type="submit" /> <input id="button" type="button" value="Click" /> <button>Real button</button>
+		</div>
+	</body>
+</html>
