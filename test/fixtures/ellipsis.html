@@ -1,0 +1,27 @@
+<!doctype html>
+<html>
+	<head>
+		<meta charset="utf-8" />
+		<style>
+			body {
+				margin: 0;
+				padding: 10px;
+				font: 18px sans-serif;
+			}
+			.truncate {
+				width: 220px;
+				padding: 4px 10px;
+				margin: 6px 0;
+				white-space: nowrap;
+				overflow: hidden;
+				text-overflow: ellipsis;
+				background: #eee;
+			}
+		</style>
+	</head>
+	<body>
+		<div class="truncate" id="simple">This text is too long to fit into the box</div>
+		<div class="truncate" id="inline">Text with <b>bold words</b> that is too long to fit</div>
+		<div class="truncate" id="fits">Short text</div>
+	</body>
+</html>

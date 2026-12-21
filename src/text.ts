@@ -32,6 +32,37 @@ export function handleTextNode(textNode: Text, context: TraversalContext): void 
 	// Make sure the y attribute is the bottom of the box, not the baseline
 	svgTextElement.setAttribute('dominant-baseline', 'text-after-edge')
 
+	/**
+	 * Returns the text of the range with whitespace collapsed like it is rendered.
+	 */
+	const getRangeText = (range: Range): string => {
+		// range.toString() returns the text including whitespace.
+		// by adding the range to a Selection, then getting the text from that selection,
+		// we can let the DOM handle whitespace collapsing the same way as innerText (but for a Range).
+		// For this to work, the parent element must not forbid user selection.
+		const previousUserSelect = parentElement.style.userSelect
+		parentElement.style.userSelect = 'all'
+		try {
+			selection.removeAllRanges()
+			selection.addRange(range)
+			return (
+				selection
+					.toString()
+					// SVG does not support tabs in text. Tabs get rendered as one space character. Convert the
+					// tabs to spaces according to tab-size instead.
+					// Ideally we would keep the tab and create offset tspans.
+					.replace(/\t/g, ' '.repeat(tabSize))
+					// A preserved line break at the end of the line would be rendered as a space.
+					.replace(/\r?\n$/, '')
+			)
+		} finally {
+			parentElement.style.userSelect = previousUserSelect
+			selection.removeAllRanges()
+		}
+	}
+
+	const ellipsis = getEllipsis(parentElement, window)
+
 	const lineRange = textNode.ownerDocument.createRange()
 	lineRange.setStart(textNode, 0)
 	lineRange.setEnd(textNode, 0)
@@ -47,31 +78,22 @@ export function handleTextNode(textNode: Text, context: TraversalContext): void 
 			const textSpan = context.svgDocument.createElementNS(svgNamespace, 'tspan')
 			textSpan.setAttribute('xml:space', 'preserve')
 
-			// lineRange.toString() returns the text including whitespace.
-			// by adding the range to a Selection, then getting the text from that selection,
-			// we can let the DOM handle whitespace collapsing the same way as innerText (but for a Range).
-			// For this to work, the parent element must not forbid user selection.
-			const previousUserSelect = parentElement.style.userSelect
-			parentElement.style.userSelect = 'all'
-			try {
-				selection.removeAllRanges()
-				selection.addRange(lineRange)
-				textSpan.textContent = selection
-					.toString()
-					// SVG does not support tabs in text. Tabs get rendered as one space character. Convert the
-					// tabs to spaces according to tab-size instead.
-					// Ideally we would keep the tab and create offset tspans.
-					.replace(/\t/g, ' '.repeat(tabSize))
-					// A preserved line break at the end of the line would be rendered as a space.
-					.replace(/\r?\n$/, '')
-			} finally {
-				parentElement.style.userSelect = previousUserSelect
-				selection.removeAllRanges()
+			let textWidth = lineRectangle.width
+			if (ellipsis && lineRectangle.right > ellipsis.lineEnd + 0.5) {
+				// The line overflows and is truncated with an ellipsis
+				if (lineRectangle.left >= ellipsis.lineEnd - ellipsis.width) {
+					return
+				}
+				const truncatedRange = truncateRange(lineRange, ellipsis.lineEnd - ellipsis.width)
+				textSpan.textContent = getRangeText(truncatedRange) + ellipsis.text
+				textWidth = truncatedRange.getBoundingClientRect().width + ellipsis.width
+			} else {
+				textSpan.textContent = getRangeText(lineRange)
 			}
 
 			textSpan.setAttribute('x', lineRectangle.x.toString())
 			textSpan.setAttribute('y', lineRectangle.bottom.toString()) // intentionally bottom because of dominant-baseline setting
-			textSpan.setAttribute('textLength', lineRectangle.width.toString())
+			textSpan.setAttribute('textLength', textWidth.toString())
 			textSpan.setAttribute('lengthAdjust', 'spacingAndGlyphs')
 			svgTextElement.append(textSpan)
 		}
@@ -114,6 +136,62 @@ export function handleTextNode(textNode: Text, context: TraversalContext): void 
 		context.currentSvgParent.append(textShadowFilter)
 	}
 	context.currentSvgParent.append(svgTextElement)
+}
+
+/**
+ * If the text is in a block that truncates overflowing text with an ellipsis (`text-overflow: ellipsis`), returns the
+ * end of the line box and the rendered ellipsis.
+ */
+function getEllipsis(
+	parentElement: Element,
+	window: Window
+): { lineEnd: number; width: number; text: string } | undefined {
+	// text-overflow is not inherited, it applies to the block container
+	for (let element: Element | null = parentElement; element; element = element.parentElement) {
+		const styles = window.getComputedStyle(element)
+		if (styles.textOverflow !== 'clip' && styles.textOverflow !== '' && styles.overflowX !== 'visible') {
+			if (styles.direction === 'rtl') {
+				// Not supported
+				return undefined
+			}
+			const text = styles.textOverflow === 'ellipsis' ? '\u2026' : (styles.textOverflow.match(/^"(.*)"$/)?.[1] ?? '')
+			// Measure the ellipsis in the font of the text
+			const measure = parentElement.ownerDocument.createElement('span')
+			measure.textContent = text
+			measure.style.cssText =
+				'position: absolute !important; visibility: hidden !important; white-space: pre !important;'
+			parentElement.append(measure)
+			const width = measure.getBoundingClientRect().width
+			measure.remove()
+			const bounds = element.getBoundingClientRect()
+			const lineEnd = bounds.left + element.clientLeft + element.clientWidth - parseFloat(styles.paddingRight)
+			return { lineEnd, width, text }
+		}
+		if (styles.display !== 'inline' && styles.display !== 'contents') {
+			return undefined
+		}
+	}
+	return undefined
+}
+
+/**
+ * Returns the longest start of the range that ends before the given x coordinate.
+ */
+function truncateRange(range: Range, maxRight: number): Range {
+	const truncated = range.cloneRange()
+	let low = range.startOffset
+	let high = range.endOffset
+	while (low < high) {
+		const middle = Math.ceil((low + high) / 2)
+		truncated.setEnd(range.endContainer, middle)
+		if (truncated.getBoundingClientRect().right <= maxRight + 0.5) {
+			low = middle
+		} else {
+			high = middle - 1
+		}
+	}
+	truncated.setEnd(range.endContainer, low)
+	return truncated
 }
 
 export const textAttributes = new Set([
