@@ -59,17 +59,13 @@ export function getBorderRadiiForSide(
 ): [number, number] {
 	const [horizontalStyle1, verticalStyle1] = styles
 		.getPropertyValue(
-			isHorizontal(side)
-				? `border-${side}-${CORNERS[side][0]}-radius`
-				: `border-${CORNERS[side][0]}-${side}-radius`
+			isHorizontal(side) ? `border-${side}-${CORNERS[side][0]}-radius` : `border-${CORNERS[side][0]}-${side}-radius`
 		)
 		.split(' ')
 
 	const [horizontalStyle2, verticalStyle2] = styles
 		.getPropertyValue(
-			isHorizontal(side)
-				? `border-${side}-${CORNERS[side][1]}-radius`
-				: `border-${CORNERS[side][1]}-${side}-radius`
+			isHorizontal(side) ? `border-${side}-${CORNERS[side][1]}-radius` : `border-${CORNERS[side][1]}-${side}-radius`
 		)
 		.split(' ')
 

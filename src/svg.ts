@@ -210,7 +210,7 @@ const graphicalPresentationAttributes = [
 	'visibility',
 ] as const
 
-const defaults: Record<typeof graphicalPresentationAttributes[number], string> = {
+const defaults: Record<(typeof graphicalPresentationAttributes)[number], string> = {
 	'alignment-baseline': 'auto',
 	'baseline-shift': '0px',
 	'clip-path': 'none',

@@ -9,8 +9,8 @@
 			"group": "build",
 			"label": "tsc: watch - tsconfig.json",
 			"runOptions": {
-				"runOn": "folderOpen",
-			},
-		},
-	],
+				"runOn": "folderOpen"
+			}
+		}
+	]
 }

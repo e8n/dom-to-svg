@@ -29,11 +29,8 @@ export async function inlineResources(element: Element): Promise<void> {
 					assert(element.ownerDocument, 'Expected <image> element to have ownerDocument')
 
 					// Replace <image> with inline <svg>
-					const embeddedSvgDocument = new DOMParser().parseFromString(
-						await blob.text(),
-						'image/svg+xml'
-					) as XMLDocument
-					const svgRoot = (embeddedSvgDocument.documentElement as Element) as SVGSVGElement
+					const embeddedSvgDocument = new DOMParser().parseFromString(await blob.text(), 'image/svg+xml') as XMLDocument
+					const svgRoot = embeddedSvgDocument.documentElement as Element as SVGSVGElement
 					svgRoot.setAttribute('x', element.getAttribute('x')!)
 					svgRoot.setAttribute('y', element.getAttribute('y')!)
 					svgRoot.setAttribute('width', element.getAttribute('width')!)

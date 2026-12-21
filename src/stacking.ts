@@ -112,10 +112,7 @@ export function createStackingLayers(container: SVGElement): StackingLayers {
 			container,
 			'childStackingContextsWithNegativeStackLevels'
 		),
-		inFlowNonInlineNonPositionedDescendants: createStackingLayer(
-			container,
-			'inFlowNonInlineNonPositionedDescendants'
-		),
+		inFlowNonInlineNonPositionedDescendants: createStackingLayer(container, 'inFlowNonInlineNonPositionedDescendants'),
 		nonPositionedFloats: createStackingLayer(container, 'nonPositionedFloats'),
 		inFlowInlineLevelNonPositionedDescendants: createStackingLayer(
 			container,

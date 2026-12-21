@@ -66,9 +66,6 @@ export interface ExtentKeywordNode {
 	value: 'closest-side' | 'closest-corner' | 'farthest-side' | 'farthest-corner' | 'contain' | 'cover'
 }
 export type Gradient =
-	| LinearGradientNode
-	| RadialGradientNode
-	| RepeatingLinearGradientNode
-	| RepeatingRadialGradientNode
+	LinearGradientNode | RadialGradientNode | RepeatingLinearGradientNode | RepeatingRadialGradientNode
 
 export function parse(css: string): Gradient[]

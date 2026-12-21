@@ -41,9 +41,10 @@ export function withTimeout<T>(timeout: number, message: string, func: () => Pro
  * @param key The key to check
  * @param value The value the key has to be.
  */
-export const isTaggedUnionMember = <T extends object, K extends keyof T, V extends T[K]>(key: K, value: V) => (
-	object: T
-): object is T & Record<K, V> => object[key] === value
+export const isTaggedUnionMember =
+	<T extends object, K extends keyof T, V extends T[K]>(key: K, value: V) =>
+	(object: T): object is T & Record<K, V> =>
+		object[key] === value
 
 export function assert(condition: any, message: string): asserts condition {
 	if (!condition) {

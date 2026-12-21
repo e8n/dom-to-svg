@@ -16,7 +16,7 @@ export function documentToSVG(document: Document, options?: DomToSvgOptions): XM
 export function elementToSVG(element: Element, options?: DomToSvgOptions): XMLDocument {
 	const svgDocument = element.ownerDocument.implementation.createDocument(svgNamespace, 'svg', null)
 
-	const svgElement = (svgDocument.documentElement as unknown) as SVGSVGElement
+	const svgElement = svgDocument.documentElement as unknown as SVGSVGElement
 	svgElement.setAttribute('xmlns', svgNamespace)
 	svgElement.setAttribute('xmlns:xlink', xlinkNamespace)
 	svgElement.append(
@@ -43,10 +43,7 @@ export function elementToSVG(element: Element, options?: DomToSvgOptions): XMLDo
 						if (node.type === 'function' && node.value === 'url' && node.nodes[0]) {
 							const urlArgumentNode = node.nodes[0]
 							if (urlArgumentNode.type === 'string' || urlArgumentNode.type === 'word') {
-								urlArgumentNode.value = new URL(
-									unescapeStringValue(urlArgumentNode.value),
-									styleSheetHref
-								).href
+								urlArgumentNode.value = new URL(unescapeStringValue(urlArgumentNode.value), styleSheetHref).href
 							}
 						}
 					})

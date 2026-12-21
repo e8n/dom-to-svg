@@ -72,9 +72,7 @@ export function handleElement(element: Element, context: Readonly<TraversalConte
 
 		// Which parent should the container itself be appended to?
 		const stackingLayerName = determineStackingLayer(styles, parentStyles)
-		const stackingLayer = stackingLayerName
-			? context.stackingLayers[stackingLayerName]
-			: context.parentStackingLayer
+		const stackingLayer = stackingLayerName ? context.stackingLayers[stackingLayerName] : context.parentStackingLayer
 		if (stackingLayer) {
 			context.currentSvgParent.setAttribute(
 				'aria-owns',
@@ -83,8 +81,7 @@ export function handleElement(element: Element, context: Readonly<TraversalConte
 		}
 		// If the parent is within the same stacking layer, append to the parent.
 		// Otherwise append to the right stacking layer.
-		const elementToAppendTo =
-			context.parentStackingLayer === stackingLayer ? context.currentSvgParent : stackingLayer
+		const elementToAppendTo = context.parentStackingLayer === stackingLayer ? context.currentSvgParent : stackingLayer
 		svgContainer.dataset.zIndex = styles.zIndex // Used for sorting
 		elementToAppendTo.append(svgContainer)
 
@@ -123,10 +120,7 @@ export function handleElement(element: Element, context: Readonly<TraversalConte
 		// Handle ::before and ::after by creating temporary child elements in the DOM.
 		// Avoid infinite loop, in case `element` already is already a synthetic element created by us for a pseudo element.
 		if (isHTMLElement(element) && !element.dataset.pseudoElement) {
-			const handlePseudoElement = (
-				pseudoSelector: '::before' | '::after',
-				position: 'prepend' | 'append'
-			): void => {
+			const handlePseudoElement = (pseudoSelector: '::before' | '::after', position: 'prepend' | 'append'): void => {
 				const pseudoElementStyles = window.getComputedStyle(element, pseudoSelector)
 				const content = cssValueParser(pseudoElementStyles.content).nodes.find(
 					isTaggedUnionMember('type', 'string' as const)
@@ -324,7 +318,7 @@ function addBackgroundAndBorders(
 								(backgroundRepeat === 'repeat' || backgroundRepeat === 'repeat-x'
 									? backgroundWidth
 									: // If background shouldn't repeat on this axis, make the tile as big as the element so the repetition is cut off.
-									  backgroundWidth + bounds.x + backgroundPositionX
+										backgroundWidth + bounds.x + backgroundPositionX
 								).toString()
 							)
 							pattern.setAttribute(
@@ -332,7 +326,7 @@ function addBackgroundAndBorders(
 								(backgroundRepeat === 'repeat' || backgroundRepeat === 'repeat-y'
 									? backgroundHeight
 									: // If background shouldn't repeat on this axis, make the tile as big as the element so the repetition is cut off.
-									  backgroundHeight + bounds.y + backgroundPositionY
+										backgroundHeight + bounds.y + backgroundPositionY
 								).toString()
 							)
 							pattern.id = context.getUniqueId('pattern')
