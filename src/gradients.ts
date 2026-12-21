@@ -1,4 +1,3 @@
-/* eslint-disable id-length */
 import * as gradientParser from 'gradient-parser'
 
 import { svgNamespace } from './dom.js'

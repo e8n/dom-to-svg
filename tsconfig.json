@@ -1,8 +1,9 @@
 {
 	"compilerOptions": {
-		"target": "ES2019",
-		"module": "ES2020",
-		"moduleResolution": "node",
+		"target": "ES2022",
+		"module": "ES2022",
+		"moduleResolution": "bundler",
+		"lib": ["ES2023", "DOM", "DOM.Iterable"],
 		"outDir": "lib",
 		"rootDir": "src",
 		"sourceMap": true,
@@ -13,11 +14,12 @@
 		"strict": true,
 		"noUnusedLocals": true,
 		"skipLibCheck": true,
-		"skipDefaultLibCheck": true,
 		"noUncheckedIndexedAccess": true,
+		"types": [],
 		"paths": {
-			"*": ["./src/types/*", "./*"],
-		},
+			"gradient-parser": ["./src/types/gradient-parser/index.d.ts"]
+		}
 	},
 	"include": ["src/**/*"],
+	"exclude": ["src/test/**/*"]
 }

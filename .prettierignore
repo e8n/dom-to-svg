@@ -1,8 +1,5 @@
-package-lock.json
-*.har
-**/recordings
-**/snapshots
-node_modules/
 lib/
-dist/
-.cache/
+node_modules/
+package-lock.json
+test-results/
+playwright-report/

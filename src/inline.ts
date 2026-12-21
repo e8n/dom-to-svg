@@ -6,10 +6,6 @@ import { isSVGImageElement, isSVGStyleElement, svgNamespace } from './dom.js'
 import { handleSvgNode } from './svg.js'
 import { withTimeout, assert } from './util.js'
 
-declare global {
-	interface SVGStyleElement extends LinkStyle {}
-}
-
 /**
  * Inlines all external resources of the given element, such as fonts and images.
  *
