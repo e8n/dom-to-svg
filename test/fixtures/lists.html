@@ -1,0 +1,88 @@
+<!doctype html>
+<html>
+	<head>
+		<meta charset="utf-8" />
+		<style>
+			body {
+				margin: 0;
+				padding: 10px;
+				font: 16px sans-serif;
+			}
+			section {
+				display: inline-block;
+				vertical-align: top;
+				width: 180px;
+			}
+			.inside {
+				list-style-position: inside;
+			}
+			.custom li::marker {
+				content: '→ ';
+				color: #c00;
+			}
+			.colored li::marker {
+				color: #0a0;
+				font-weight: bold;
+			}
+		</style>
+	</head>
+	<body>
+		<section>
+			<ol id="decimal">
+				<li>One</li>
+				<li>Two</li>
+				<li>Three</li>
+			</ol>
+			<ol id="start" start="5">
+				<li>Five</li>
+				<li value="9">Nine</li>
+				<li>Ten</li>
+			</ol>
+			<ol id="reversed" reversed>
+				<li>c</li>
+				<li>b</li>
+				<li>a</li>
+			</ol>
+		</section>
+		<section>
+			<ol id="roman" style="list-style-type: lower-roman">
+				<li>i</li>
+				<li>ii</li>
+				<li>iii</li>
+				<li>iv</li>
+			</ol>
+			<ol id="alpha" style="list-style-type: upper-alpha">
+				<li>A</li>
+				<li>B</li>
+			</ol>
+			<ul id="none" style="list-style: none">
+				<li>No marker</li>
+			</ul>
+		</section>
+		<section>
+			<ul id="nested">
+				<li>
+					Disc
+					<ul>
+						<li>
+							Circle
+							<ul>
+								<li>Square</li>
+							</ul>
+						</li>
+					</ul>
+				</li>
+			</ul>
+			<ol id="inside" class="inside">
+				<li>Inside one</li>
+				<li>Inside two</li>
+			</ol>
+			<ul id="custom" class="custom">
+				<li>Arrow</li>
+			</ul>
+			<ol id="colored" class="colored">
+				<li>Green</li>
+			</ol>
+		</section>
+	</body>
+</html>

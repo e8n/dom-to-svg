@@ -21,6 +21,7 @@ import {
 	isSVGSVGElement,
 } from './dom.js'
 import { convertLinearGradient } from './gradients.js'
+import { getListMarkerText } from './list.js'
 import {
 	createStackingLayers,
 	establishesStackingContext,
@@ -145,7 +146,7 @@ export function handleElement(element: Element, context: Readonly<TraversalConte
 			}
 			handlePseudoElement('::before', 'prepend')
 			handlePseudoElement('::after', 'append')
-			// TODO handle ::marker etc
+			handleListMarker(element, styles, id, cleanupFunctions)
 		}
 
 		if (rectanglesIntersect) {
@@ -245,6 +246,65 @@ export function handleElement(element: Element, context: Readonly<TraversalConte
 			cleanup()
 		}
 	}
+}
+
+/**
+ * Renders the `::marker` of list items (numbers, bullets) by temporarily inserting a real element into the DOM.
+ */
+function handleListMarker(
+	element: HTMLElement,
+	styles: CSSStyleDeclaration,
+	id: string,
+	cleanupFunctions: (() => void)[]
+): void {
+	const markerText = getListMarkerText(element, styles)
+	if (!markerText) {
+		return
+	}
+	const window = element.ownerDocument.defaultView!
+	const markerStyles = window.getComputedStyle(element, '::marker')
+	const span = element.ownerDocument.createElement('span')
+	span.dataset.pseudoElement = '::marker'
+	for (const property of [
+		'color',
+		'font-family',
+		'font-size',
+		'font-style',
+		'font-variant',
+		'font-variant-numeric',
+		'font-weight',
+		'font-stretch',
+		'letter-spacing',
+	]) {
+		span.style.setProperty(property, markerStyles.getPropertyValue(property))
+	}
+	span.style.whiteSpace = 'pre'
+	span.style.display = 'inline'
+	span.textContent = markerText
+
+	if (styles.listStylePosition === 'inside') {
+		// The marker is an inline box at the start of the content. Replace it with the span (which takes the same space).
+		element.dataset.pseudoElementOwner = id
+		cleanupFunctions.push(() => element.removeAttribute('data-pseudo-element-owner'))
+		const style = element.ownerDocument.createElement('style')
+		style.textContent = `[data-pseudo-element-owner="${id}"] { list-style: none !important; }`
+		element.before(style)
+		cleanupFunctions.push(() => style.remove())
+		element.prepend(span)
+	} else {
+		// The marker sits outside of the principal box, ending where the content starts.
+		// An absolutely positioned element without offsets stays at its static position (the start of the first line),
+		// so it doesn't affect layout. Shift it by its own width so it ends there.
+		span.style.position = 'absolute'
+		element.prepend(span)
+		const width = span.getBoundingClientRect().width
+		if (styles.direction === 'rtl') {
+			span.style.marginRight = `${-width}px`
+		} else {
+			span.style.marginLeft = `${-width}px`
+		}
+	}
+	cleanupFunctions.push(() => span.remove())
 }
 
 function addBackgroundAndBorders(
