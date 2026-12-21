@@ -37,8 +37,8 @@ export function handleTextNode(textNode: Text, context: TraversalContext): void 
 
 	const tabSize = parseInt(styles.tabSize, 10)
 
-	// Make sure the y attribute is the bottom of the box, not the baseline
-	svgTextElement.setAttribute('dominant-baseline', 'text-after-edge')
+	// Position text at its baseline (the default of SVG). dominant-baseline is not supported by many editors.
+	const descent = getFontDescent(styles, parentElement.ownerDocument)
 
 	/**
 	 * Returns the text of the range with whitespace collapsed like it is rendered.
@@ -102,7 +102,7 @@ export function handleTextNode(textNode: Text, context: TraversalContext): void 
 
 			// With direction: rtl, the text is anchored at its right end (text-anchor: start)
 			textSpan.setAttribute('x', (styles.direction === 'rtl' ? lineRectangle.right : lineRectangle.x).toString())
-			textSpan.setAttribute('y', lineRectangle.bottom.toString()) // intentionally bottom because of dominant-baseline setting
+			textSpan.setAttribute('y', (lineRectangle.bottom - descent).toString())
 			textSpan.setAttribute('textLength', textWidth.toString())
 			textSpan.setAttribute('lengthAdjust', 'spacingAndGlyphs')
 			svgTextElement.append(textSpan)
@@ -146,6 +146,32 @@ export function handleTextNode(textNode: Text, context: TraversalContext): void 
 		context.currentSvgParent.append(textShadowFilter)
 	}
 	context.currentSvgParent.append(svgTextElement)
+}
+
+const canvases = new WeakMap<Document, CanvasRenderingContext2D>()
+
+/**
+ * Returns the distance from the baseline to the bottom of the content area of the font, which is the bottom of the
+ * rectangles of text ranges.
+ */
+export function getFontDescent(styles: CSSStyleDeclaration, document: Document): number {
+	let context = canvases.get(document)
+	if (!context) {
+		context = document.createElement('canvas').getContext('2d')!
+		canvases.set(document, context)
+	}
+	context.font = [
+		styles.fontStyle,
+		styles.fontVariantCaps === 'small-caps' ? 'small-caps' : '',
+		styles.fontWeight,
+		styles.fontSize,
+		styles.fontFamily,
+	]
+		.filter(Boolean)
+		.join(' ')
+	const metrics = context.measureText('x')
+	// fontBoundingBoxDescent is the descent of the font's content area
+	return metrics.fontBoundingBoxDescent ?? parseFloat(styles.fontSize) * 0.2
 }
 
 /**
@@ -206,7 +232,6 @@ function truncateRange(range: Range, maxRight: number): Range {
 
 export const textAttributes = new Set([
 	'color',
-	'dominant-baseline',
 	'font-family',
 	'font-size',
 	'font-size-adjust',
