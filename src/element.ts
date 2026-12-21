@@ -15,6 +15,7 @@ import {
 import { svgNamespace, isHTMLAnchorElement, isHTMLImageElement, isHTMLElement, isSVGSVGElement } from './dom.js'
 import { handleFormControl, isFormControlElement } from './forms.js'
 import { createReplacedContentImage } from './replaced.js'
+import { createRectangleMask, getCornerRadii } from './shapes.js'
 import { convertLinearGradient } from './gradients.js'
 import { getListMarkerText } from './list.js'
 import {
@@ -149,12 +150,20 @@ export function handleElement(element: Element, context: Readonly<TraversalConte
 
 		// If element is overflow: hidden, create a masking rectangle to hide any overflowing content of any descendants.
 		// Use <mask> instead of <clipPath> as Figma supports <mask>, but not <clipPath>.
-		if (styles.overflow !== 'visible') {
-			const mask = context.svgDocument.createElementNS(svgNamespace, 'mask')
-			mask.id = context.getUniqueId('mask-for-' + id)
-			const visibleRectangle = createBox(bounds, context)
-			visibleRectangle.setAttribute('fill', '#ffffff')
-			mask.append(visibleRectangle)
+		const clipsX = styles.overflowX !== 'visible'
+		const clipsY = styles.overflowY !== 'visible'
+		if (clipsX || clipsY) {
+			// Only `overflow: clip` can be combined with `visible` on the other axis.
+			const unbounded = 1e6
+			const visibleRectangle = {
+				x: clipsX ? bounds.x : bounds.x - unbounded,
+				y: clipsY ? bounds.y : bounds.y - unbounded,
+				width: clipsX ? bounds.width : bounds.width + 2 * unbounded,
+				height: clipsY ? bounds.height : bounds.height + 2 * unbounded,
+			}
+			// Content is clipped to the rounded corners
+			const radii = clipsX && clipsY ? getCornerRadii(styles, bounds) : undefined
+			const mask = createRectangleMask(visibleRectangle, radii, 'mask-for-' + id, context)
 			svgContainer.append(mask)
 			svgContainer.setAttribute('mask', `url(#${mask.id})`)
 			childContext = {
