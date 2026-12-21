@@ -27,6 +27,7 @@ import {
 	cleanupStackingLayerChildren,
 } from './stacking.js'
 import { handleSvgNode } from './svg.js'
+import { removeTransform } from './transform.js'
 import { TraversalContext, walkNode } from './traversal.js'
 import { doRectanglesIntersect, isTaggedUnionMember } from './util.js'
 
@@ -39,11 +40,17 @@ export function handleElement(element: Element, context: Readonly<TraversalConte
 			throw new Error("Element's ownerDocument has no defaultView")
 		}
 
-		const bounds = element.getBoundingClientRect() // Includes borders
-		const rectanglesIntersect = doRectanglesIntersect(bounds, context.options.captureArea)
-
 		const styles = window.getComputedStyle(element)
 		const parentStyles = element.parentElement && window.getComputedStyle(element.parentElement)
+
+		// The intersection with the capture area is checked with the transformed bounds
+		const rectanglesIntersect = doRectanglesIntersect(element.getBoundingClientRect(), context.options.captureArea)
+		// Read the layout of the element and its descendants without the transform. It is applied to the SVG group.
+		const transform = removeTransform(element, styles)
+		if (transform) {
+			cleanupFunctions.push(transform.restore)
+		}
+		const bounds = element.getBoundingClientRect() // Includes borders
 
 		const svgContainer =
 			isHTMLAnchorElement(element) && context.options.keepLinks
@@ -101,6 +108,10 @@ export function handleElement(element: Element, context: Readonly<TraversalConte
 				currentSvgParent: svgContainer,
 				parentStackingLayer: stackingLayer,
 			}
+		}
+
+		if (transform) {
+			svgContainer.setAttribute('transform', transform.getSvgTransform(bounds))
 		}
 
 		// Opacity

@@ -1,0 +1,59 @@
+<!doctype html>
+<html>
+	<head>
+		<meta charset="utf-8" />
+		<style>
+			body {
+				margin: 0;
+				padding: 40px;
+				font: 16px sans-serif;
+			}
+			.box {
+				display: inline-block;
+				width: 120px;
+				height: 60px;
+				margin: 30px;
+				vertical-align: top;
+				background: #357;
+				color: #fff;
+				border: 3px solid #fa0;
+			}
+			#rotate {
+				transform: rotate(20deg);
+			}
+			#scale {
+				transform: scale(1.3, 0.8);
+				transform-origin: top left;
+			}
+			#skew {
+				transform: skewX(-15deg) translate(10px, 5px);
+			}
+			#individual {
+				rotate: -10deg;
+				scale: 0.9;
+				translate: 10px 0;
+			}
+			#nested {
+				transform: rotate(-10deg);
+				padding: 8px;
+				height: auto;
+			}
+			#nested > span {
+				display: block;
+				transform: rotate(30deg);
+				background: #c00;
+			}
+			#flip {
+				transform: scaleX(-1);
+			}
+		</style>
+	</head>
+	<body>
+		<div class="box" id="rotate">Rotated</div>
+		<div class="box" id="scale">Scaled</div>
+		<div class="box" id="skew">Skewed</div>
+		<div class="box" id="individual">Individual</div>
+		<div class="box" id="nested">Outer <span>Inner</span></div>
+		<div class="box" id="flip">Flipped</div>
+	</body>
+</html>
