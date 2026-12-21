@@ -2,7 +2,7 @@ import { isVisible } from './css.js'
 import { svgNamespace } from './dom.js'
 import { createTextShadowFilter } from './shadows.js'
 import { TraversalContext } from './traversal.js'
-import { doRectanglesIntersect, assert } from './util.js'
+import { doRectanglesIntersect } from './util.js'
 
 export function handleTextNode(textNode: Text, context: TraversalContext): void {
 	if (!textNode.ownerDocument.defaultView) {
@@ -23,12 +23,6 @@ export function handleTextNode(textNode: Text, context: TraversalContext): void 
 		return
 	}
 
-	const selection = window.getSelection()
-	assert(
-		selection,
-		'Could not obtain selection from window. Selection is needed for detecting whitespace collapsing in text.'
-	)
-
 	const svgTextElement = context.svgDocument.createElementNS(svgNamespace, 'text')
 
 	// Copy text styles
@@ -40,33 +34,53 @@ export function handleTextNode(textNode: Text, context: TraversalContext): void 
 	// Position text at its baseline (the default of SVG). dominant-baseline is not supported by many editors.
 	const descent = getFontDescent(styles, parentElement.ownerDocument)
 
+	// Whether sequences of white space are collapsed (white-space: normal, nowrap or pre-line)
+	const whiteSpaceCollapse = styles.getPropertyValue('white-space-collapse')
+	const collapsesWhiteSpace = whiteSpaceCollapse
+		? whiteSpaceCollapse === 'collapse' || whiteSpaceCollapse === 'preserve-breaks'
+		: !/^(pre|pre-wrap|break-spaces)$/.test(styles.whiteSpace)
+
+	/** Whether the text between the given offsets is rendered with a width (collapsed white space is not). */
+	const isRendered = (start: number, end: number): boolean => {
+		const range = textNode.ownerDocument.createRange()
+		range.setStart(textNode, start)
+		range.setEnd(textNode, end)
+		let width = 0
+		for (const rectangle of range.getClientRects()) {
+			width += rectangle.width
+		}
+		return width > 0.5
+	}
+
 	/**
-	 * Returns the text of the range with whitespace collapsed like it is rendered.
+	 * Returns the text of the range like it is rendered, with white space collapsed and text-transform applied.
 	 */
 	const getRangeText = (range: Range): string => {
-		// range.toString() returns the text including whitespace.
-		// by adding the range to a Selection, then getting the text from that selection,
-		// we can let the DOM handle whitespace collapsing the same way as innerText (but for a Range).
-		// For this to work, the parent element must not forbid user selection.
-		const previousUserSelect = parentElement.style.userSelect
-		parentElement.style.userSelect = 'all'
-		try {
-			selection.removeAllRanges()
-			selection.addRange(range)
-			return (
-				selection
-					.toString()
-					// SVG does not support tabs in text. Tabs get rendered as one space character. Convert the
-					// tabs to spaces according to tab-size instead.
-					// Ideally we would keep the tab and create offset tspans.
-					.replace(/\t/g, ' '.repeat(tabSize))
-					// A preserved line break at the end of the line would be rendered as a space.
-					.replace(/\r?\n$/, '')
-			)
-		} finally {
-			parentElement.style.userSelect = previousUserSelect
-			selection.removeAllRanges()
+		let text = range.toString()
+		if (collapsesWhiteSpace) {
+			// Sequences of white space are rendered as one space. White space at the start and end of a line is
+			// removed, as well as white space following other white space (also in previous text nodes), which is
+			// detected by checking whether it is rendered. Non-breaking spaces are not collapsed.
+			const leading = /^[ \t\n\r\f]*/.exec(text)![0].length
+			const trailing = text.length === leading ? 0 : /[ \t\n\r\f]*$/.exec(text)![0].length
+			let collapsed = text.slice(leading, text.length - trailing).replace(/[ \t\n\r\f]+/g, ' ')
+			if (leading > 0 && isRendered(range.startOffset, range.startOffset + leading)) {
+				collapsed = ' ' + collapsed
+			}
+			if (trailing > 0 && isRendered(range.endOffset - trailing, range.endOffset)) {
+				collapsed += ' '
+			}
+			text = collapsed
+		} else {
+			text = text
+				// SVG does not support tabs in text. Tabs get rendered as one space character. Convert the
+				// tabs to spaces according to tab-size instead.
+				// Ideally we would keep the tab and create offset tspans.
+				.replace(/\t/g, ' '.repeat(tabSize))
+				// A preserved line break at the end of the line would be rendered as a space.
+				.replace(/\r?\n$/, '')
 		}
+		return transformText(text, styles.textTransform, textNode.data[range.startOffset - 1])
 	}
 
 	const ellipsis = getEllipsis(parentElement, window)
@@ -172,6 +186,28 @@ export function getFontDescent(styles: CSSStyleDeclaration, document: Document):
 	const metrics = context.measureText('x')
 	// fontBoundingBoxDescent is the descent of the font's content area
 	return metrics.fontBoundingBoxDescent ?? parseFloat(styles.fontSize) * 0.2
+}
+
+/**
+ * Applies `text-transform` to text.
+ * @param previousCharacter The character before the text in the same text node, to detect words split into ranges.
+ */
+function transformText(text: string, textTransform: string, previousCharacter: string | undefined): string {
+	switch (textTransform) {
+		case 'uppercase':
+			return text.toUpperCase()
+		case 'lowercase':
+			return text.toLowerCase()
+		case 'capitalize':
+			// Capitalize the first letter of each word
+			return text.replace(/(^|\s)(\p{L})/gu, (match, space: string, letter: string, offset: number) =>
+				offset === 0 && !space && previousCharacter && !/\s/.test(previousCharacter)
+					? match
+					: space + letter.toUpperCase()
+			)
+		default:
+			return text
+	}
 }
 
 /**
