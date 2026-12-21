@@ -35,6 +35,8 @@ export const isHTMLImageElement = (element: Element): element is HTMLImageElemen
 	element.tagName === 'IMG' && isHTMLElement(element)
 export const isHTMLCanvasElement = (element: Element): element is HTMLCanvasElement =>
 	element.tagName === 'CANVAS' && isHTMLElement(element)
+export const isHTMLIFrameElement = (element: Element): element is HTMLIFrameElement =>
+	element.tagName === 'IFRAME' && isHTMLElement(element)
 export const isHTMLVideoElement = (element: Element): element is HTMLVideoElement =>
 	element.tagName === 'VIDEO' && isHTMLElement(element)
 export const isHTMLInputElement = (element: Element): element is HTMLInputElement =>

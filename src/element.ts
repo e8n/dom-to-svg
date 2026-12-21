@@ -8,12 +8,13 @@ import {
 	isHTMLCanvasElement,
 	isHTMLImageElement,
 	isHTMLElement,
+	isHTMLIFrameElement,
 	isHTMLVideoElement,
 	isSVGSVGElement,
 } from './dom.js'
 import { handleFormControl, isFormControlElement } from './forms.js'
 import { createReplacedContentImage, getCanvasDataUrl, getVideoImage } from './replaced.js'
-import { createRectangleMask, getCornerRadii } from './shapes.js'
+import { createRectangleMask, getBorderAndPaddingWidths, getCornerRadii, insetRectangle } from './shapes.js'
 import { createBorders } from './borders.js'
 import { createBackgrounds, createCssMask } from './backgrounds.js'
 import { createBoxShadows } from './shadows.js'
@@ -284,6 +285,10 @@ export function handleElement(element: Element, context: Readonly<TraversalConte
 				)
 				svgContainer.append(...(mask ? [mask] : []), image)
 			}
+		} else if (isHTMLIFrameElement(element)) {
+			if (rectanglesIntersect && isVisible(styles)) {
+				handleIFrame(element, styles, bounds, id, svgContainer, childContext)
+			}
 		} else if (isFormControlElement(element)) {
 			// Form controls render their content natively, their children (e.g. <option>s) are not rendered as-is.
 			if (rectanglesIntersect && bounds.width > 0 && bounds.height > 0 && isVisible(styles)) {
@@ -366,6 +371,60 @@ function handleListMarker(
 		}
 	}
 	cleanupFunctions.push(() => span.remove())
+}
+
+/**
+ * Renders the document of a same-origin iframe (cross-origin iframes can't be accessed).
+ */
+function handleIFrame(
+	iframe: HTMLIFrameElement,
+	styles: CSSStyleDeclaration,
+	bounds: DOMRectReadOnly,
+	id: string,
+	svgContainer: SVGElement,
+	context: TraversalContext
+): void {
+	let iframeDocument: Document | null
+	try {
+		iframeDocument = iframe.contentDocument
+	} catch {
+		iframeDocument = null
+	}
+	if (!iframeDocument?.documentElement || !iframeDocument.defaultView) {
+		return
+	}
+	// The iframe's viewport is its content box
+	const viewport = insetRectangle(bounds, getBorderAndPaddingWidths(styles, bounds))
+	const group = context.svgDocument.createElementNS(svgNamespace, 'g')
+	group.dataset.iframeDocument = iframeDocument.location.href
+	group.setAttribute('transform', `translate(${viewport.x} ${viewport.y})`)
+	const mask = createRectangleMask(
+		{ x: 0, y: 0, width: viewport.width, height: viewport.height },
+		undefined,
+		`mask-for-${id}-document`,
+		context
+	)
+	group.append(mask)
+	group.setAttribute('mask', `url(#${mask.id})`)
+	svgContainer.append(group)
+	// Only render what is visible in the capture area, in the coordinates of the iframe
+	const captureArea = context.options.captureArea
+	walkNode(iframeDocument.documentElement, {
+		...context,
+		currentSvgParent: group,
+		stackingLayers: createStackingLayers(group),
+		parentStackingLayer: group,
+		ancestorMasks: [],
+		options: {
+			...context.options,
+			captureArea: new DOMRectReadOnly(
+				captureArea.x - viewport.x,
+				captureArea.y - viewport.y,
+				captureArea.width,
+				captureArea.height
+			),
+		},
+	})
 }
 
 function addBackgroundAndBorders(
