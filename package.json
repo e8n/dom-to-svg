@@ -1,6 +1,6 @@
 {
 	"name": "dom-to-svg",
-	"version": "0.13.1",
+	"version": "0.13.2",
 	"description": "Take SVG screenshots of DOM elements (maintained fork)",
 	"main": "lib/index.js",
 	"sideEffects": false,

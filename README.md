@@ -14,7 +14,7 @@ The fork is not published to npm. Install a [release](https://github.com/demarti
 GitHub, which builds it on install:
 
 ```sh
-npm install github:demartinomarco/dom-to-svg#v0.13.1
+npm install github:demartinomarco/dom-to-svg#v0.13.2
 ```
 
 ## Demo 📸
