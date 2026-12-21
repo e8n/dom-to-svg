@@ -29,9 +29,10 @@
 		"build": "tsc -p .",
 		"watch": "tsc -p . -w",
 		"prepare": "tsc -p . && (husky || true)",
-		"eslint": "eslint 'src/**/*.ts'",
+		"eslint": "eslint 'src/**/*.ts' 'test/**/*.ts'",
 		"prettier": "prettier --check '**/*.{yml,ts,js,json}'",
-		"typecheck": "tsc -p . --noEmit"
+		"typecheck": "tsc -p . --noEmit && tsc -p test",
+		"test": "playwright test"
 	},
 	"commitlint": {
 		"extends": [
@@ -44,11 +45,17 @@
 		"@commitlint/cli": "^21.3.0",
 		"@commitlint/config-conventional": "^21.3.0",
 		"@eslint/js": "^9.0.0",
+		"@playwright/test": "^1.66.1",
+		"@types/node": "^22.20.8",
+		"@types/pngjs": "^6.0.5",
+		"esbuild": "^0.28.2",
 		"eslint": "^9.39.0",
-		"typescript-eslint": "^8.76.0",
 		"husky": "^9.1.7",
+		"pixelmatch": "^7.2.0",
+		"pngjs": "^7.0.0",
 		"prettier": "^3.10.3",
-		"typescript": "~6.0.3"
+		"typescript": "~6.0.3",
+		"typescript-eslint": "^8.76.0"
 	},
 	"dependencies": {
 		"gradient-parser": "^1.2.0",

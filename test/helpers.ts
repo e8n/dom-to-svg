@@ -1,0 +1,76 @@
+import type { Page, TestInfo } from '@playwright/test'
+import pixelmatch from 'pixelmatch'
+import { PNG } from 'pngjs'
+
+export interface Capture {
+	/** The serialized SVG */
+	svg: string
+	/** Screenshot of the page */
+	pageScreenshot: Buffer
+}
+
+/**
+ * Opens the fixture, converts the document to SVG (with resources inlined) and takes a screenshot of the page.
+ */
+export async function capture(page: Page, fixture: string): Promise<Capture> {
+	await page.goto(`/fixtures/${fixture}`)
+	await page.evaluate(() => document.fonts.ready)
+	const pageScreenshot = await page.screenshot()
+	await page.addScriptTag({ url: '/dom-to-svg.js' })
+	const svg = await page.evaluate(async () => {
+		const svgDocument = domToSvg.documentToSVG(document)
+		await domToSvg.inlineResources(svgDocument.documentElement)
+		return new XMLSerializer().serializeToString(svgDocument)
+	})
+	return { svg, pageScreenshot }
+}
+
+/**
+ * Evaluates the given function with the parsed SVG document in the page.
+ */
+export function querySvg<T>(page: Page, svg: string, query: (svg: Document) => T): Promise<T> {
+	return page.evaluate(
+		({ svg, query }) => {
+			const svgDocument = new DOMParser().parseFromString(svg, 'image/svg+xml')
+			return new Function('svg', `return (${query})(svg)`)(svgDocument)
+		},
+		{ svg, query: query.toString() }
+	) as Promise<T>
+}
+
+/** Texts of all <text> elements in document order, whitespace-trimmed. */
+export const getTexts = (page: Page, svg: string): Promise<string[]> =>
+	querySvg(page, svg, svg => [...svg.querySelectorAll('text')].map(text => text.textContent!.trim()))
+
+/**
+ * Renders the SVG in a new page of the same browser and returns the share of pixels that differ from the page
+ * screenshot. Attaches the screenshots and the diff to the test report.
+ */
+export async function compareRendering(
+	page: Page,
+	{ svg, pageScreenshot }: Capture,
+	testInfo: TestInfo
+): Promise<number> {
+	const renderPage = await page.context().newPage()
+	await renderPage.setViewportSize(page.viewportSize()!)
+	await renderPage.goto('about:blank')
+	await renderPage.setContent(`<html><body style="margin:0">${svg.replace(/^<\?xml[^>]*>/, '')}</body></html>`)
+	await renderPage.waitForTimeout(300)
+	const renderScreenshot = await renderPage.screenshot()
+	await renderPage.close()
+
+	const expected = PNG.sync.read(pageScreenshot)
+	const actual = PNG.sync.read(renderScreenshot)
+	const { width, height } = expected
+	const diff = new PNG({ width, height })
+	const differentPixels = pixelmatch(expected.data, actual.data, diff.data, width, height, { threshold: 0.2 })
+	await testInfo.attach('page.png', { body: pageScreenshot, contentType: 'image/png' })
+	await testInfo.attach('svg.png', { body: renderScreenshot, contentType: 'image/png' })
+	await testInfo.attach('diff.png', { body: PNG.sync.write(diff), contentType: 'image/png' })
+	await testInfo.attach('capture.svg', { body: svg, contentType: 'image/svg+xml' })
+	return differentPixels / (width * height)
+}
+
+declare global {
+	const domToSvg: typeof import('../src/index.js')
+}

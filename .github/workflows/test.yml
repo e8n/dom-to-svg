@@ -19,3 +19,13 @@ jobs:
       - run: npm run prettier
       - run: npm run eslint
       - run: npm run typecheck
+      - run: npx playwright install --with-deps chromium firefox
+      - run: npm test
+        env:
+          CI: true
+      - name: Upload test report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: playwright-report
