@@ -12,11 +12,40 @@ import { withTimeout, assert } from './util.js'
  * Fonts and binary images are inlined as Base64 data: URIs.
  *
  * Images that reference another SVG are inlined by inlining the embedded SVG into the output SVG.
- * Note: The passed element needs to be attached to a document with a window (`defaultView`) for this so that `getComputedStyle()` can be used.
+ * This needs a window (`defaultView`) so that `getComputedStyle()` can be used. If the element's document has no window
+ * (like the document returned by `elementToSVG()`), the element is temporarily attached to the current document.
  */
 export async function inlineResources(element: Element): Promise<void> {
+	const { ownerDocument } = element
+	// The document of the current window, if any
+	const currentDocument = globalThis.document as Document | undefined
+	if (!ownerDocument.defaultView && currentDocument?.body) {
+		// The SVG document returned by elementToSVG() has no window, which is needed to inline SVG images. Temporarily
+		// attach the SVG to the current document.
+		let root: Element = element
+		while (root.parentElement) {
+			root = root.parentElement
+		}
+		const { parentNode, nextSibling } = root
+		const container = currentDocument.createElement('div')
+		container.style.cssText =
+			'position: absolute !important; width: 0 !important; height: 0 !important; overflow: hidden !important;'
+		container.append(root)
+		currentDocument.body.append(container)
+		try {
+			await inlineResourcesAttached(element)
+		} finally {
+			parentNode?.insertBefore(ownerDocument.adoptNode(root), nextSibling)
+			container.remove()
+		}
+		return
+	}
+	await inlineResourcesAttached(element)
+}
+
+async function inlineResourcesAttached(element: Element): Promise<void> {
 	await Promise.all([
-		...[...element.children].map(inlineResources),
+		...[...element.children].map(inlineResourcesAttached),
 		(async () => {
 			if (isSVGImageElement(element)) {
 				const href = getHref(element)
