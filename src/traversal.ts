@@ -34,6 +34,32 @@ export interface TraversalContext {
 	readonly options: Required<DomToSvgOptions>
 }
 
+/**
+ * Returns the shadow root of an element. Closed shadow roots are available in Firefox extension content scripts.
+ */
+export const getShadowRoot = (element: Element): ShadowRoot | null =>
+	element.shadowRoot ??
+	(element as Element & { openOrClosedShadowRoot?: ShadowRoot | null }).openOrClosedShadowRoot ??
+	null
+
+/**
+ * Returns the children of an element in the flat tree, i.e. how they are rendered: the shadow tree of shadow hosts
+ * and the nodes assigned to <slot>s.
+ */
+export function getRenderedChildNodes(element: Element): Iterable<Node> {
+	const shadowRoot = getShadowRoot(element)
+	if (shadowRoot) {
+		return shadowRoot.childNodes
+	}
+	if (element.tagName === 'SLOT' && element.getRootNode() instanceof element.ownerDocument.defaultView!.ShadowRoot) {
+		const assignedNodes = (element as HTMLSlotElement).assignedNodes({ flatten: true })
+		if (assignedNodes.length > 0) {
+			return assignedNodes
+		}
+	}
+	return element.childNodes
+}
+
 export function walkNode(node: Node, context: TraversalContext): void {
 	if (isElement(node)) {
 		handleElement(node, context)

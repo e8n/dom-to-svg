@@ -1,0 +1,40 @@
+<!doctype html>
+<html>
+	<head>
+		<meta charset="utf-8" />
+		<style>
+			body {
+				margin: 0;
+				padding: 10px;
+				font: 18px sans-serif;
+			}
+		</style>
+	</head>
+	<body>
+		<fancy-card id="card">
+			<span slot="title">Slotted title</span>
+			Slotted body text
+		</fancy-card>
+		<fancy-card id="fallback"></fancy-card>
+		<script>
+			customElements.define(
+				'fancy-card',
+				class extends HTMLElement {
+					constructor() {
+						super()
+						this.attachShadow({ mode: 'open' }).innerHTML = `
+							<style>
+								:host { display: block; width: 300px; margin: 8px 0; border: 2px solid #357; border-radius: 8px; }
+								:host::before { content: 'Card'; display: block; background: #357; color: #fff; padding: 2px 8px; }
+								h2 { margin: 0; padding: 4px 8px; font-size: 20px; color: #c00; }
+								p { margin: 0; padding: 4px 8px; background: #eee; }
+							</style>
+							<h2><slot name="title">Fallback title</slot></h2>
+							<p><slot>Fallback body</slot></p>
+							Text in the shadow root`
+					}
+				}
+			)
+		</script>
+	</body>
+</html>

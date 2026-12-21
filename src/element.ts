@@ -28,7 +28,7 @@ import {
 } from './stacking.js'
 import { handleSvgNode } from './svg.js'
 import { removeTransform } from './transform.js'
-import { TraversalContext, walkNode } from './traversal.js'
+import { getRenderedChildNodes, getShadowRoot, TraversalContext, walkNode } from './traversal.js'
 import { doRectanglesIntersect, isTaggedUnionMember } from './util.js'
 
 export function handleElement(element: Element, context: Readonly<TraversalContext>): void {
@@ -147,7 +147,8 @@ export function handleElement(element: Element, context: Readonly<TraversalConte
 				style.textContent = `[data-pseudo-element-owner="${id}"]${pseudoSelector} { display: none !important; }`
 				element.before(style)
 				cleanupFunctions.push(() => style.remove())
-				element[position](span)
+				// The content of shadow hosts is rendered from the shadow root
+				;(getShadowRoot(element) ?? element)[position](span)
 				cleanupFunctions.push(() => span.remove())
 			}
 			handlePseudoElement('::before', 'prepend')
@@ -265,7 +266,7 @@ export function handleElement(element: Element, context: Readonly<TraversalConte
 		} else {
 			// Walk children even if rectangles don't intersect,
 			// because children can overflow the parent's bounds as long as overflow: visible (default).
-			for (const child of element.childNodes) {
+			for (const child of getRenderedChildNodes(element)) {
 				walkNode(child, childContext)
 			}
 			if (ownStackingLayers) {

@@ -9,7 +9,15 @@ export function handleTextNode(textNode: Text, context: TraversalContext): void 
 		throw new Error("Element's ownerDocument has no defaultView")
 	}
 	const window = textNode.ownerDocument.defaultView
-	const parentElement = textNode.parentElement!
+	// The element the text inherits its styles from in the flat tree: the <slot> it is assigned to, or the shadow host
+	// for text directly in a shadow root.
+	const parentElement =
+		textNode.assignedSlot ??
+		textNode.parentElement ??
+		((textNode.parentNode as ShadowRoot | null)?.host as HTMLElement | undefined)
+	if (!parentElement) {
+		return
+	}
 	const styles = window.getComputedStyle(parentElement)
 	if (!isVisible(styles)) {
 		return
