@@ -40,7 +40,9 @@ export function querySvg<T>(page: Page, svg: string, query: (svg: Document) => T
 
 /** Texts of all <text> elements in document order, whitespace-trimmed. */
 export const getTexts = (page: Page, svg: string): Promise<string[]> =>
-	querySvg(page, svg, svg => [...svg.querySelectorAll('text')].map(text => text.textContent!.trim()))
+	querySvg(page, svg, svg =>
+		[...svg.querySelectorAll('text')].map(text => text.textContent!.trim()).filter(text => text !== '')
+	)
 
 /**
  * Renders the SVG in a new page of the same browser and returns the share of pixels that differ from the page

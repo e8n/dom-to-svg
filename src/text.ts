@@ -61,6 +61,8 @@ export function handleTextNode(textNode: Text, context: TraversalContext): void 
 					// tabs to spaces according to tab-size instead.
 					// Ideally we would keep the tab and create offset tspans.
 					.replace(/\t/g, ' '.repeat(tabSize))
+					// A preserved line break at the end of the line would be rendered as a space.
+					.replace(/\r?\n$/, '')
 			} finally {
 				parentElement.style.userSelect = previousUserSelect
 				selection.removeAllRanges()
@@ -91,7 +93,10 @@ export function handleTextNode(textNode: Text, context: TraversalContext): void 
 		}
 		// If two (unique) lines
 		// For some reason, Chrome returns 2 identical DOMRects for text with text-overflow: ellipsis.
-		if (lineRectangles[1] && lineRectangles[0].top !== lineRectangles[1].top) {
+		// At preserved line breaks (white-space: pre), Chrome returns additional rectangles on the same line for the
+		// line break character, so compare the first with the last rectangle.
+		const lastLineRectangle = lineRectangles[lineRectangles.length - 1]!
+		if (lineRectangles.length > 1 && lineRectangles[0].top !== lastLineRectangle.top) {
 			// Crossed a line break.
 			// Go back one character to select exactly the previous line.
 			lineRange.setEnd(textNode, lineRange.endOffset - 1)
