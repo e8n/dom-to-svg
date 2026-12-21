@@ -1,3 +1,5 @@
+import { writeFile } from 'node:fs/promises'
+
 import type { Page, TestInfo } from '@playwright/test'
 import pixelmatch from 'pixelmatch'
 import { PNG } from 'pngjs'
@@ -66,10 +68,17 @@ export async function compareRendering(
 	const { width, height } = expected
 	const diff = new PNG({ width, height })
 	const differentPixels = pixelmatch(expected.data, actual.data, diff.data, width, height, { threshold: 0.2 })
-	await testInfo.attach('page.png', { body: pageScreenshot, contentType: 'image/png' })
-	await testInfo.attach('svg.png', { body: renderScreenshot, contentType: 'image/png' })
-	await testInfo.attach('diff.png', { body: PNG.sync.write(diff), contentType: 'image/png' })
-	await testInfo.attach('capture.svg', { body: svg, contentType: 'image/svg+xml' })
+	const files: [name: string, body: Buffer | string, contentType: string][] = [
+		['page.png', pageScreenshot, 'image/png'],
+		['svg.png', renderScreenshot, 'image/png'],
+		['diff.png', PNG.sync.write(diff), 'image/png'],
+		['capture.svg', svg, 'image/svg+xml'],
+	]
+	for (const [name, body, contentType] of files) {
+		// Written to test-results/ so they can be inspected without the HTML report
+		await writeFile(testInfo.outputPath(name), body)
+		await testInfo.attach(name, { path: testInfo.outputPath(name), contentType })
+	}
 	return differentPixels / (width * height)
 }
 
