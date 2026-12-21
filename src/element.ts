@@ -14,6 +14,7 @@ import {
 } from './css.js'
 import { svgNamespace, isHTMLAnchorElement, isHTMLImageElement, isHTMLElement, isSVGSVGElement } from './dom.js'
 import { handleFormControl, isFormControlElement } from './forms.js'
+import { createReplacedContentImage } from './replaced.js'
 import { convertLinearGradient } from './gradients.js'
 import { getListMarkerText } from './list.js'
 import {
@@ -188,21 +189,21 @@ export function handleElement(element: Element, context: Readonly<TraversalConte
 			// Make sure the element has a src/srcset attribute (the relative URL). `element.src` is absolute and always defined.
 			(element.getAttribute('src') || element.getAttribute('srcset'))
 		) {
-			const svgImage = context.svgDocument.createElementNS(svgNamespace, 'image')
-			svgImage.id = `${id}-image` // read by inlineResources()
-			svgImage.setAttribute('xlink:href', element.currentSrc || element.src)
-			const paddingLeft = parseCSSLength(styles.paddingLeft, bounds.width) ?? 0
-			const paddingRight = parseCSSLength(styles.paddingRight, bounds.width) ?? 0
-			const paddingTop = parseCSSLength(styles.paddingTop, bounds.height) ?? 0
-			const paddingBottom = parseCSSLength(styles.paddingBottom, bounds.height) ?? 0
-			svgImage.setAttribute('x', (bounds.x + paddingLeft).toString())
-			svgImage.setAttribute('y', (bounds.y + paddingTop).toString())
-			svgImage.setAttribute('width', (bounds.width - paddingLeft - paddingRight).toString())
-			svgImage.setAttribute('height', (bounds.height - paddingTop - paddingBottom).toString())
-			if (element.alt) {
-				svgImage.setAttribute('aria-label', element.alt)
+			if (isVisible(styles)) {
+				const { image, mask } = createReplacedContentImage(
+					element.currentSrc || element.src,
+					element.naturalWidth,
+					element.naturalHeight,
+					styles,
+					bounds,
+					id,
+					context
+				)
+				if (element.alt) {
+					image.setAttribute('aria-label', element.alt)
+				}
+				svgContainer.append(...(mask ? [mask] : []), image)
 			}
-			svgContainer.append(svgImage)
 		} else if (isFormControlElement(element)) {
 			// Form controls render their content natively, their children (e.g. <option>s) are not rendered as-is.
 			if (rectanglesIntersect && bounds.width > 0 && bounds.height > 0 && isVisible(styles)) {

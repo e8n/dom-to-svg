@@ -1,0 +1,57 @@
+<!doctype html>
+<html>
+	<head>
+		<meta charset="utf-8" />
+		<style>
+			body {
+				margin: 0;
+				padding: 10px;
+			}
+			img {
+				margin: 4px;
+				vertical-align: top;
+			}
+			#round {
+				width: 80px;
+				height: 80px;
+				border-radius: 50%;
+			}
+			#bordered {
+				width: 80px;
+				height: 80px;
+				border: 6px solid #c00;
+				padding: 4px;
+				border-radius: 16px;
+			}
+			#fill {
+				width: 160px;
+				height: 60px;
+			}
+			#contain {
+				width: 160px;
+				height: 60px;
+				object-fit: contain;
+				background: #eee;
+			}
+			#cover {
+				width: 160px;
+				height: 60px;
+				object-fit: cover;
+			}
+			#cover-top {
+				width: 160px;
+				height: 60px;
+				object-fit: cover;
+				object-position: 50% 0%;
+			}
+		</style>
+	</head>
+	<body>
+		<img id="round" src="icon.png" />
+		<img id="bordered" src="icon.png" />
+		<img id="fill" src="icon.png" />
+		<img id="contain" src="icon.png" />
+		<img id="cover" src="icon.png" />
+		<img id="cover-top" src="icon.png" />
+	</body>
+</html>
