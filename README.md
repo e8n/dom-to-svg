@@ -1,6 +1,6 @@
 # DOM to SVG
 
-[![CI status](https://github.com/demartinomarco/dom-to-svg/actions/workflows/test.yml/badge.svg?branch=maintained)](https://github.com/demartinomarco/dom-to-svg/actions)
+[![CI status](https://github.com/demartinomarco/dom-to-svg/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/demartinomarco/dom-to-svg/actions)
 ![license: MIT](https://img.shields.io/npm/l/dom-to-svg)
 
 Library to convert a given HTML DOM node into an accessible SVG "screenshot".
@@ -10,10 +10,11 @@ updated. It fixes many rendering bugs and adds support for more CSS features (se
 
 ## Installation
 
-The fork is not published to npm. Install it from GitHub, which builds it on install:
+The fork is not published to npm. Install a [release](https://github.com/demartinomarco/dom-to-svg/releases) from
+GitHub, which builds it on install:
 
 ```sh
-npm install github:demartinomarco/dom-to-svg#maintained
+npm install github:demartinomarco/dom-to-svg#v0.13.0
 ```
 
 ## Demo 📸
