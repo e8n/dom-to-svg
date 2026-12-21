@@ -122,12 +122,18 @@ export function handleSvgElement(element: SVGElement, context: SvgTraversalConte
 		const styles = window.getComputedStyle(element)
 
 		if (isSVGGraphicsElement(element)) {
-			copyGraphicalPresentationAttributes(styles, elementToAppend, svgViewportElement.viewBox.animVal)
+			// Elements in <symbol> and <defs> are rendered through <use> elements and inherit from them
+			const isInTemplate = !!element.closest('symbol, defs')
+			const parentStyles =
+				isInTemplate && element.parentElement ? window.getComputedStyle(element.parentElement) : undefined
+			copyGraphicalPresentationAttributes(styles, elementToAppend, svgViewportElement.viewBox.animVal, parentStyles)
 
 			if (isSVGTextContentElement(element)) {
 				copyTextStyles(styles, elementToAppend)
 			}
 		}
+
+		resolvePercentageLengths(element, elementToAppend, svgViewportElement)
 
 		// Namespace ID references url(#...)
 		for (const attribute of elementToAppend.attributes) {
@@ -268,13 +274,98 @@ function rewriteUrlIdReferences(value: string, { idPrefix }: Pick<SvgTraversalCo
 	return cssValueParser.stringify(parsedValue.nodes)
 }
 
+const horizontalLengthAttributes = new Set(['x', 'width', 'cx', 'x1', 'x2', 'rx', 'dx'])
+const verticalLengthAttributes = new Set(['y', 'height', 'cy', 'y1', 'y2', 'ry', 'dy'])
+
+/**
+ * Percentage lengths refer to the size of the nearest SVG viewport. After inlining, the nearest viewport would be the
+ * output SVG, so percentages are resolved against the original viewport.
+ */
+function resolvePercentageLengths(element: SVGElement, target: SVGElement, viewportElement: SVGSVGElement): void {
+	const viewBox = viewportElement.viewBox.animVal
+	const viewport =
+		viewBox && viewBox.width > 0 && viewBox.height > 0
+			? { width: viewBox.width, height: viewBox.height }
+			: { width: viewportElement.width.animVal.value, height: viewportElement.height.animVal.value }
+	const resolve = (attribute: string, value: string): string | undefined => {
+		if (!value.endsWith('%')) {
+			return undefined
+		}
+		const percentage = parseFloat(value) / 100
+		if (horizontalLengthAttributes.has(attribute)) {
+			return (percentage * viewport.width).toString()
+		}
+		if (verticalLengthAttributes.has(attribute)) {
+			return (percentage * viewport.height).toString()
+		}
+		if (attribute === 'r') {
+			return (percentage * (Math.hypot(viewport.width, viewport.height) / Math.SQRT2)).toString()
+		}
+		return undefined
+	}
+	// Elements that can contain percentages in their own coordinate system or are templates are left alone
+	if (/^(linearGradient|radialGradient|pattern|mask|clipPath|filter|stop)$/.test(element.tagName)) {
+		return
+	}
+	for (const attribute of target.attributes) {
+		const resolved = resolve(attribute.localName, attribute.value)
+		if (resolved !== undefined) {
+			attribute.value = resolved
+		}
+	}
+	// A <use> referencing a <symbol> or <svg> without size gets the size of the viewport (100%)
+	if (element.tagName === 'use') {
+		for (const dimension of ['width', 'height'] as const) {
+			if (!target.hasAttribute(dimension)) {
+				target.setAttribute(dimension, viewport[dimension].toString())
+			}
+		}
+	}
+}
+
+const inheritedProperties = new Set([
+	'clip-rule',
+	'color',
+	'color-interpolation',
+	'color-interpolation-filters',
+	'color-rendering',
+	'direction',
+	'fill',
+	'fill-opacity',
+	'fill-rule',
+	'image-rendering',
+	'marker-end',
+	'marker-mid',
+	'marker-start',
+	'pointer-events',
+	'shape-rendering',
+	'stroke',
+	'stroke-dasharray',
+	'stroke-dashoffset',
+	'stroke-linecap',
+	'stroke-linejoin',
+	'stroke-miterlimit',
+	'stroke-opacity',
+	'stroke-width',
+	'text-rendering',
+	'visibility',
+])
+
+/**
+ * @param parentStyles If given, inherited properties are only copied if they differ from the parent. This is needed
+ * for elements in templates like <symbol>, which inherit from the <use> element that references them.
+ */
 function copyGraphicalPresentationAttributes(
 	styles: CSSStyleDeclaration,
 	target: SVGElement,
-	viewBox: DOMRectReadOnly
+	viewBox: DOMRectReadOnly,
+	parentStyles?: CSSStyleDeclaration
 ): void {
 	for (const attribute of graphicalPresentationAttributes) {
 		let value: string | number = styles.getPropertyValue(attribute)
+		if (parentStyles && inheritedProperties.has(attribute) && value === parentStyles.getPropertyValue(attribute)) {
+			continue
+		}
 		if (value && value !== defaults[attribute]) {
 			if (value.endsWith('%')) {
 				// E.g. https://svgwg.org/svg2-draft/painting.html#StrokeWidth
