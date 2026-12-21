@@ -14,9 +14,16 @@ export interface Capture {
 /**
  * Opens the fixture, converts the document to SVG (with resources inlined) and takes a screenshot of the page.
  */
-export async function capture(page: Page, fixture: string): Promise<Capture> {
+export async function capture(
+	page: Page,
+	fixture: string,
+	{ ready }: { ready?: () => unknown } = {}
+): Promise<Capture> {
 	await page.goto(`/fixtures/${fixture}`)
 	await page.evaluate(() => document.fonts.ready)
+	if (ready) {
+		await page.evaluate(ready)
+	}
 	const pageScreenshot = await page.screenshot()
 	await page.addScriptTag({ url: '/dom-to-svg.js' })
 	const svg = await page.evaluate(async () => {
