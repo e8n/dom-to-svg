@@ -1,14 +1,7 @@
+import { hasStyle } from './dom.js'
 import { resolveLength } from './gradients.js'
 
 const TRANSFORM_PROPERTIES = ['transform', 'translate', 'rotate', 'scale'] as const
-
-interface ElementWithStyle extends Element {
-	style: CSSStyleDeclaration
-}
-
-// Not `instanceof`, which fails for objects of the page in Firefox content scripts (Xray wrappers)
-const hasStyle = (element: Element): element is ElementWithStyle =>
-	typeof (element as Partial<ElementWithStyle>).style?.setProperty === 'function'
 
 /**
  * Returns whether the element has a CSS transform (including the individual transform properties).

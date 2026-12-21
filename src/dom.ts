@@ -7,6 +7,15 @@ export const xhtmlNamespace = 'http://www.w3.org/1999/xhtml'
 export const isElement = (node: Node): node is Element => node.nodeType === Node.ELEMENT_NODE
 export const isTextNode = (node: Node): node is Text => node.nodeType === Node.TEXT_NODE
 export const isCommentNode = (node: Node): node is Comment => node.nodeType === Node.COMMENT_NODE
+export const isShadowRoot = (node: Node): node is ShadowRoot =>
+	node.nodeType === Node.DOCUMENT_FRAGMENT_NODE && 'host' in node
+
+export interface ElementWithStyle extends Element {
+	style: CSSStyleDeclaration
+}
+// Not `instanceof`, which fails for objects of another window, e.g. of the page in Firefox content scripts (Xray wrappers)
+export const hasStyle = (element: Element): element is ElementWithStyle =>
+	typeof (element as Partial<ElementWithStyle>).style?.setProperty === 'function'
 
 // SVG
 export const isSVGElement = (element: Element): element is SVGElement => element.namespaceURI === svgNamespace

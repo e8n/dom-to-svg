@@ -4,6 +4,8 @@ import { getAccessibilityAttributes } from './accessibility.js'
 import { copyCssStyles, isTransparent, isVisible, unescapeStringValue } from './css.js'
 import {
 	svgNamespace,
+	hasStyle,
+	isShadowRoot,
 	isHTMLAnchorElement,
 	isHTMLCanvasElement,
 	isHTMLImageElement,
@@ -161,6 +163,8 @@ export function handleElement(element: Element, context: Readonly<TraversalConte
 		// Handle ::before and ::after by creating temporary child elements in the DOM.
 		// Avoid infinite loop, in case `element` already is already a synthetic element created by us for a pseudo element.
 		if (isHTMLElement(element) && !element.dataset.pseudoElement) {
+			// The content of shadow hosts is rendered from the shadow root
+			const container = getShadowRoot(element) ?? element
 			const handlePseudoElement = (pseudoSelector: '::before' | '::after', position: 'prepend' | 'append'): void => {
 				const pseudoElementStyles = window.getComputedStyle(element, pseudoSelector)
 				const content = cssValueParser(pseudoElementStyles.content).nodes.find(
@@ -169,25 +173,37 @@ export function handleElement(element: Element, context: Readonly<TraversalConte
 				if (!content) {
 					return
 				}
+				const text = unescapeStringValue(content.value)
+				// Pseudo elements without text and box decorations (like clearfixes) don't need to be rendered.
+				// Leave them in place, as they can affect the layout.
+				if (!text && !hasBoxDecoration(pseudoElementStyles)) {
+					return
+				}
 				// Pseudo elements are inline by default (like a span)
 				const span = element.ownerDocument.createElement('span')
 				span.dataset.pseudoElement = pseudoSelector
 				copyCssStyles(pseudoElementStyles, span.style)
-				span.textContent = unescapeStringValue(content.value)
+				span.textContent = text
 				element.dataset.pseudoElementOwner = id
 				cleanupFunctions.push(() => element.removeAttribute('data-pseudo-element-owner'))
-				const style = element.ownerDocument.createElement('style')
 				// Hide the *actual* pseudo element temporarily while we have a real DOM equivalent in the DOM
-				style.textContent = `[data-pseudo-element-owner="${id}"]${pseudoSelector} { display: none !important; }`
-				element.before(style)
-				cleanupFunctions.push(() => style.remove())
-				// The content of shadow hosts is rendered from the shadow root
-				;(getShadowRoot(element) ?? element)[position](span)
+				addTemporaryStyles(
+					element,
+					`[data-pseudo-element-owner="${id}"]${pseudoSelector} { display: none !important; }`,
+					cleanupFunctions
+				)
+				container[position](span)
 				cleanupFunctions.push(() => span.remove())
 			}
-			handlePseudoElement('::before', 'prepend')
-			handlePseudoElement('::after', 'append')
-			handleListMarker(element, styles, id, cleanupFunctions)
+			preserveStyles(
+				[element, ...container.children],
+				() => {
+					handlePseudoElement('::before', 'prepend')
+					handlePseudoElement('::after', 'append')
+					handleListMarker(element, styles, id, cleanupFunctions)
+				},
+				cleanupFunctions
+			)
 		}
 
 		if (rectanglesIntersect) {
@@ -319,6 +335,80 @@ export function handleElement(element: Element, context: Readonly<TraversalConte
 	}
 }
 
+/** Whether the box of an element is visible without any content. */
+const hasBoxDecoration = (styles: CSSStyleDeclaration): boolean =>
+	!isTransparent(styles.backgroundColor) ||
+	styles.backgroundImage !== 'none' ||
+	(['top', 'right', 'bottom', 'left'] as const).some(
+		side => parseFloat(styles.getPropertyValue(`border-${side}-width`)) > 0
+	) ||
+	styles.boxShadow !== 'none' ||
+	(styles.outlineStyle !== 'none' && parseFloat(styles.outlineWidth) > 0)
+
+/**
+ * Adds CSS rules until cleanup, without changing the siblings of the element (which could change their styles).
+ */
+function addTemporaryStyles(element: Element, css: string, cleanupFunctions: (() => void)[]): void {
+	const style = element.ownerDocument.createElement('style')
+	style.textContent = css
+	const root = element.getRootNode()
+	if (isShadowRoot(root)) {
+		// Rules only apply in their own shadow tree
+		root.append(style)
+	} else {
+		;(element.ownerDocument.head ?? element.ownerDocument.documentElement).append(style)
+	}
+	cleanupFunctions.push(() => style.remove())
+}
+
+/**
+ * Inserting temporary elements (for pseudo elements) changes which elements match structural selectors like
+ * `:first-child`, `:last-child`, `:nth-child()` or `:empty`. Keeps the computed styles of the given elements as they
+ * were before the insertion (by overriding changed properties with inline styles) until cleanup.
+ */
+function preserveStyles(elements: Element[], insert: () => void, cleanupFunctions: (() => void)[]): void {
+	const snapshots = elements.filter(hasStyle).map(element => {
+		const styles = element.ownerDocument.defaultView!.getComputedStyle(element)
+		const values = new Map<string, string>()
+		for (const property of styles) {
+			// Custom properties are already resolved in the other properties.
+			// `list-style` is changed on purpose to hide list markers.
+			if (!property.startsWith('--') && !property.startsWith('list-style')) {
+				values.set(property, styles.getPropertyValue(property))
+			}
+		}
+		return { element, styles, values }
+	})
+	const cleanupCount = cleanupFunctions.length
+	insert()
+	if (cleanupFunctions.length === cleanupCount) {
+		// Nothing was inserted
+		return
+	}
+	for (const { element, styles, values } of snapshots) {
+		const changed = [...values].filter(([property, value]) => styles.getPropertyValue(property) !== value)
+		if (changed.length === 0) {
+			continue
+		}
+		const previous = changed.map(
+			([property]) =>
+				[property, element.style.getPropertyValue(property), element.style.getPropertyPriority(property)] as const
+		)
+		for (const [property, value] of changed) {
+			element.style.setProperty(property, value, 'important')
+		}
+		cleanupFunctions.push(() => {
+			for (const [property, value, priority] of previous) {
+				if (value) {
+					element.style.setProperty(property, value, priority)
+				} else {
+					element.style.removeProperty(property)
+				}
+			}
+		})
+	}
+}
+
 /**
  * Renders the `::marker` of list items (numbers, bullets) by temporarily inserting a real element into the DOM.
  */
@@ -357,10 +447,11 @@ function handleListMarker(
 		// The marker is an inline box at the start of the content. Replace it with the span (which takes the same space).
 		element.dataset.pseudoElementOwner = id
 		cleanupFunctions.push(() => element.removeAttribute('data-pseudo-element-owner'))
-		const style = element.ownerDocument.createElement('style')
-		style.textContent = `[data-pseudo-element-owner="${id}"] { list-style: none !important; }`
-		element.before(style)
-		cleanupFunctions.push(() => style.remove())
+		addTemporaryStyles(
+			element,
+			`[data-pseudo-element-owner="${id}"] { list-style: none !important; }`,
+			cleanupFunctions
+		)
 		element.prepend(span)
 	} else {
 		// The marker sits outside of the principal box, ending where the content starts.

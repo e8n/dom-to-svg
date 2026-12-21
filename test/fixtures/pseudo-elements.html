@@ -1,0 +1,88 @@
+<!doctype html>
+<html>
+	<head>
+		<meta charset="utf-8" />
+		<style>
+			body {
+				margin: 0;
+				padding: 40px;
+				font: 16px sans-serif;
+				color: #222;
+			}
+			/* Breadcrumb separators drawn as a rotated border (like GitHub's) */
+			.breadcrumb {
+				display: flex;
+				list-style: none;
+				padding: 0;
+				margin: 0 0 30px;
+				font-size: 28px;
+			}
+			.breadcrumb li:not(:last-child)::after {
+				content: '';
+				display: inline-block;
+				height: 0.8em;
+				margin: 0 0.25em 0 0.5em;
+				border-right: 3px solid #c00;
+				transform: rotate(15deg) translateY(0.0625em);
+			}
+			/* Clearfix pseudo elements must not change which element is the first or last child */
+			.markdown {
+				border: 2px solid #357;
+				padding: 0 16px;
+				margin-bottom: 30px;
+			}
+			.markdown::before,
+			.markdown::after {
+				content: '';
+				display: table;
+			}
+			.markdown::after {
+				clear: both;
+			}
+			.markdown > * {
+				margin: 40px 0;
+			}
+			.markdown > :first-child {
+				margin-top: 0 !important;
+			}
+			.markdown > :last-child {
+				margin-bottom: 0 !important;
+			}
+			/* Visible pseudo elements must not change the nth-child of siblings */
+			.stripes {
+				margin: 0 0 30px;
+			}
+			.stripes::before {
+				content: 'Stripes:';
+				display: block;
+				font-weight: bold;
+			}
+			.stripes > div {
+				padding: 4px;
+			}
+			.stripes > div:nth-child(odd) {
+				background: #fa0;
+			}
+		</style>
+	</head>
+	<body>
+		<ol class="breadcrumb">
+			<li>owner</li>
+			<li>repository</li>
+			<li>releases</li>
+		</ol>
+		<div class="markdown" id="markdown">
+			<h2 id="first">First heading</h2>
+			<p id="last">Last paragraph</p>
+		</div>
+		<details open>
+			<summary id="summary">Assets</summary>
+			<p>Summary markers are list markers</p>
+		</details>
+		<div class="stripes">
+			<div id="odd">odd</div>
+			<div id="even">even</div>
+			<div>odd</div>
+		</div>
+	</body>
+</html>
