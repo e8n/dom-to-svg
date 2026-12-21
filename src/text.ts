@@ -1,5 +1,6 @@
 import { isVisible } from './css.js'
 import { svgNamespace } from './dom.js'
+import { createTextShadowFilter } from './shadows.js'
 import { TraversalContext } from './traversal.js'
 import { doRectanglesIntersect, assert } from './util.js'
 
@@ -107,6 +108,11 @@ export function handleTextNode(textNode: Text, context: TraversalContext): void 
 		}
 	}
 
+	const textShadowFilter = createTextShadowFilter(styles, context)
+	if (textShadowFilter) {
+		svgTextElement.setAttribute('filter', `url(#${textShadowFilter.id})`)
+		context.currentSvgParent.append(textShadowFilter)
+	}
 	context.currentSvgParent.append(svgTextElement)
 }
 

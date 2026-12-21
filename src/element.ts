@@ -16,6 +16,7 @@ import { createReplacedContentImage, getCanvasDataUrl, getVideoImage } from './r
 import { createRectangleMask, getCornerRadii } from './shapes.js'
 import { createBorders } from './borders.js'
 import { createBackgrounds } from './backgrounds.js'
+import { createBoxShadows } from './shadows.js'
 import { getListMarkerText } from './list.js'
 import {
 	createStackingLayers,
@@ -320,8 +321,13 @@ function addBackgroundAndBorders(
 	context: Pick<TraversalContext, 'getUniqueId' | 'svgDocument'>
 ): void {
 	if (isVisible(styles)) {
-		backgroundAndBordersContainer.append(...createBackgrounds(styles, bounds, window, context))
-		backgroundAndBordersContainer.append(...createBorders(styles, bounds, context))
+		const shadows = createBoxShadows(styles, bounds, context)
+		backgroundAndBordersContainer.append(
+			...shadows.outer,
+			...createBackgrounds(styles, bounds, window, context),
+			...shadows.inner,
+			...createBorders(styles, bounds, context)
+		)
 	}
 }
 
