@@ -1,0 +1,80 @@
+<!doctype html>
+<html>
+	<head>
+		<meta charset="utf-8" />
+		<style>
+			/* Dividers from https://www.w3schools.com/howto/howto_css_dividers.asp */
+			hr.dashed {
+				border-top: 3px dashed #bbb;
+			}
+			hr.dotted {
+				border-top: 3px dotted #bbb;
+			}
+			hr.solid {
+				border-top: 3px solid #bbb;
+			}
+			hr.rounded {
+				border-top: 8px solid #bbb;
+				border-radius: 5px;
+			}
+			body {
+				margin: 0;
+				padding: 10px;
+				width: 400px;
+			}
+			.box {
+				display: inline-block;
+				width: 80px;
+				height: 50px;
+				margin: 6px;
+				vertical-align: top;
+			}
+			#thick {
+				border: 10px solid #357;
+			}
+			#dashed {
+				border: 3px dashed #c00;
+			}
+			#dotted {
+				border: 4px dotted #06c;
+			}
+			#sides {
+				border-style: solid;
+				border-width: 4px 8px 12px 2px;
+				border-color: #e33 #3a3 #33e #fa0;
+			}
+			#rounded-sides {
+				border: 6px solid;
+				border-color: #e33 #3a3 #33e #fa0;
+				border-radius: 20px;
+			}
+			#rounded-dashed {
+				border: 3px dashed #555;
+				border-radius: 16px;
+			}
+			#corners {
+				border: 4px solid #357;
+				border-radius: 0 25px 0 25px;
+				background: #def;
+			}
+			#inset {
+				border: 6px inset #999;
+			}
+		</style>
+	</head>
+	<body>
+		<hr id="default" />
+		<hr id="hr-dashed" class="dashed" />
+		<hr id="hr-dotted" class="dotted" />
+		<hr id="hr-solid" class="solid" />
+		<hr id="hr-rounded" class="rounded" />
+		<div class="box" id="thick"></div>
+		<div class="box" id="dashed"></div>
+		<div class="box" id="dotted"></div>
+		<div class="box" id="sides"></div>
+		<div class="box" id="rounded-sides"></div>
+		<div class="box" id="rounded-dashed"></div>
+		<div class="box" id="corners"></div>
+		<div class="box" id="inset"></div>
+	</body>
+</html>

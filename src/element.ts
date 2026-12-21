@@ -1,21 +1,12 @@
 import cssValueParser from 'postcss-value-parser'
 
 import { getAccessibilityAttributes } from './accessibility.js'
-import {
-	copyCssStyles,
-	isVisible,
-	isTransparent,
-	hasUniformBorder,
-	parseCSSLength,
-	unescapeStringValue,
-	Side,
-	getBorderRadiiForSide,
-	calculateOverlappingCurvesFactor,
-} from './css.js'
+import { copyCssStyles, isVisible, isTransparent, parseCSSLength, unescapeStringValue } from './css.js'
 import { svgNamespace, isHTMLAnchorElement, isHTMLImageElement, isHTMLElement, isSVGSVGElement } from './dom.js'
 import { handleFormControl, isFormControlElement } from './forms.js'
 import { createReplacedContentImage } from './replaced.js'
-import { createRectangleMask, getCornerRadii } from './shapes.js'
+import { createRectangleMask, createRectangleShape, getCornerRadii } from './shapes.js'
+import { createBorders } from './borders.js'
 import { convertLinearGradient } from './gradients.js'
 import { getListMarkerText } from './list.js'
 import {
@@ -308,9 +299,9 @@ function addBackgroundAndBorders(
 		if (
 			bounds.width > 0 &&
 			bounds.height > 0 &&
-			(!isTransparent(styles.backgroundColor) || hasUniformBorder(styles) || styles.backgroundImage !== 'none')
+			(!isTransparent(styles.backgroundColor) || styles.backgroundImage !== 'none')
 		) {
-			const box = createBackgroundAndBorderBox(bounds, styles, context)
+			const box = createBackgroundBox(bounds, styles, context)
 			backgroundAndBordersContainer.append(box)
 			if (styles.backgroundImage !== 'none') {
 				const backgrounds = cssValueParser(styles.backgroundImage)
@@ -401,12 +392,7 @@ function addBackgroundAndBorders(
 			}
 		}
 
-		if (!hasUniformBorder(styles)) {
-			// Draw lines for each border
-			for (const borderLine of createBorders(styles, bounds, context)) {
-				backgroundAndBordersContainer.append(borderLine)
-			}
-		}
+		backgroundAndBordersContainer.append(...createBorders(styles, bounds, context))
 	}
 }
 
@@ -422,122 +408,17 @@ function createBox(bounds: DOMRectReadOnly, context: Pick<TraversalContext, 'svg
 	return box
 }
 
-function createBackgroundAndBorderBox(
+/**
+ * Creates the shape that is filled with the background, with the (per-corner) border radii.
+ */
+function createBackgroundBox(
 	bounds: DOMRectReadOnly,
 	styles: CSSStyleDeclaration,
 	context: Pick<TraversalContext, 'svgDocument'>
-): SVGRectElement {
-	const background = createBox(bounds, context)
-
-	// TODO handle background image and other properties
-	if (styles.backgroundColor) {
-		background.setAttribute('fill', styles.backgroundColor)
-	}
-
-	if (hasUniformBorder(styles)) {
-		// Uniform border, use stroke
-		// Cannot use borderColor/borderWidth directly as in Firefox those are empty strings.
-		// Need to get the border property from some specific side (they are all the same in this condition).
-		// https://stackoverflow.com/questions/41696063/getcomputedstyle-returns-empty-strings-on-ff-when-instead-crome-returns-a-comp
-		background.setAttribute('stroke', styles.borderTopColor)
-		background.setAttribute('stroke-width', styles.borderTopWidth)
-		if (styles.borderTopStyle === 'dashed') {
-			// > Displays a series of short square-ended dashes or line segments.
-			// > The exact size and length of the segments are not defined by the specification and are implementation-specific.
-			background.setAttribute('stroke-dasharray', '1')
-		}
-	}
-
-	// Set border radius
-	// Approximation, always assumes uniform border-radius by using the top-left horizontal radius and the top-left vertical radius for all corners.
-	// TODO support irregular border radii on all corners by drawing border as a <path>.
-	const overlappingCurvesFactor = calculateOverlappingCurvesFactor(styles, bounds)
-	const radiusX = getBorderRadiiForSide('top', styles, bounds)[0] * overlappingCurvesFactor
-	const radiusY = getBorderRadiiForSide('left', styles, bounds)[0] * overlappingCurvesFactor
-	if (radiusX !== 0) {
-		background.setAttribute('rx', radiusX.toString())
-	}
-	if (radiusY !== 0) {
-		background.setAttribute('ry', radiusY.toString())
-	}
-
+): SVGRectElement | SVGPathElement {
+	const background = createRectangleShape(bounds, getCornerRadii(styles, bounds), context)
+	background.setAttribute('fill', styles.backgroundColor || 'transparent')
 	return background
-}
-
-function* createBorders(
-	styles: CSSStyleDeclaration,
-	bounds: DOMRectReadOnly,
-	context: Pick<TraversalContext, 'svgDocument'>
-): Iterable<SVGLineElement> {
-	for (const side of ['top', 'bottom', 'right', 'left'] as const) {
-		if (hasBorder(styles, side)) {
-			yield createBorder(styles, bounds, side, context)
-		}
-	}
-}
-
-function hasBorder(styles: CSSStyleDeclaration, side: Side): boolean {
-	return (
-		!!styles.getPropertyValue(`border-${side}-color`) &&
-		!isTransparent(styles.getPropertyValue(`border-${side}-color`)) &&
-		styles.getPropertyValue(`border-${side}-width`) !== '0px'
-	)
-}
-
-function createBorder(
-	styles: CSSStyleDeclaration,
-	bounds: DOMRectReadOnly,
-	side: Side,
-	context: Pick<TraversalContext, 'svgDocument'>
-): SVGLineElement {
-	// TODO handle border-radius for non-uniform borders
-	const border = context.svgDocument.createElementNS(svgNamespace, 'line')
-	border.setAttribute('stroke-linecap', 'square')
-	const color = styles.getPropertyValue(`border-${side}-color`)
-	border.setAttribute('stroke', color)
-	border.setAttribute('stroke-width', styles.getPropertyValue(`border-${side}-width`))
-
-	// Handle inset/outset borders
-	const borderStyle = styles.getPropertyValue(`border-${side}-style`)
-	if (
-		(borderStyle === 'inset' && (side === 'top' || side === 'left')) ||
-		(borderStyle === 'outset' && (side === 'right' || side === 'bottom'))
-	) {
-		const match = color.match(/rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)/)
-		if (!match) {
-			throw new Error(`Unexpected color: ${color}`)
-		}
-		const components = match.slice(1, 4).map(value => parseInt(value, 10) * 0.3)
-		if (match[4]) {
-			components.push(parseFloat(match[4]))
-		}
-		// Low-light border
-		// https://stackoverflow.com/questions/4147940/how-do-browsers-determine-which-exact-colors-to-use-for-border-inset-or-outset
-		border.setAttribute('stroke', `rgba(${components.join(', ')})`)
-	}
-
-	if (side === 'top') {
-		border.setAttribute('x1', bounds.left.toString())
-		border.setAttribute('x2', bounds.right.toString())
-		border.setAttribute('y1', bounds.top.toString())
-		border.setAttribute('y2', bounds.top.toString())
-	} else if (side === 'left') {
-		border.setAttribute('x1', bounds.left.toString())
-		border.setAttribute('x2', bounds.left.toString())
-		border.setAttribute('y1', bounds.top.toString())
-		border.setAttribute('y2', bounds.bottom.toString())
-	} else if (side === 'right') {
-		border.setAttribute('x1', bounds.right.toString())
-		border.setAttribute('x2', bounds.right.toString())
-		border.setAttribute('y1', bounds.top.toString())
-		border.setAttribute('y2', bounds.bottom.toString())
-	} else if (side === 'bottom') {
-		border.setAttribute('x1', bounds.left.toString())
-		border.setAttribute('x2', bounds.right.toString())
-		border.setAttribute('y1', bounds.bottom.toString())
-		border.setAttribute('y2', bounds.bottom.toString())
-	}
-	return border
 }
 
 function createSvgAnchor(element: HTMLAnchorElement, context: Pick<TraversalContext, 'svgDocument'>): SVGAElement {
