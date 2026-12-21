@@ -1,5 +1,6 @@
 // Serves test/fixtures on :8085 and a fresh IIFE bundle of src/ at /dom-to-svg.js.
-// :8086 serves the same fixtures without CORS headers, to test cross-origin resources.
+// :8086 serves the same fixtures, to test cross-origin resources.
+// Query parameters: ?cors adds CORS headers, ?octet-stream serves the file as application/octet-stream.
 import { readFile } from 'node:fs/promises'
 import http from 'node:http'
 import path from 'node:path'
@@ -18,7 +19,7 @@ const types = {
 }
 
 const handler = async (request, response) => {
-	const { pathname } = new URL(request.url, 'http://localhost')
+	const { pathname, searchParams } = new URL(request.url, 'http://localhost')
 	try {
 		if (pathname === '/dom-to-svg.js') {
 			const result = await esbuild.build({
@@ -37,7 +38,15 @@ const handler = async (request, response) => {
 			throw new Error('outside of fixtures')
 		}
 		const body = await readFile(file)
-		response.writeHead(200, { 'content-type': types[path.extname(file)] ?? 'application/octet-stream' })
+		const headers = {
+			'content-type': searchParams.has('octet-stream')
+				? 'application/octet-stream'
+				: (types[path.extname(file)] ?? 'application/octet-stream'),
+		}
+		if (searchParams.has('cors')) {
+			headers['access-control-allow-origin'] = '*'
+		}
+		response.writeHead(200, headers)
 		response.end(body)
 	} catch (error) {
 		response.writeHead(404).end(String(error))

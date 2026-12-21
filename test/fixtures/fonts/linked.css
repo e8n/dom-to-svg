@@ -1,0 +1,5 @@
+@font-face {
+	font-family: 'Linked';
+	/* Many servers serve fonts as application/octet-stream */
+	src: url('source-sans-3.woff2?octet-stream') format('woff2');
+}

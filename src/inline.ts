@@ -73,15 +73,21 @@ export async function inlineResources(element: Element): Promise<void> {
 					parsedSheet.walkAtRules('font-face', fontFaceRule => {
 						fontFaceRule.walkDecls('src', sourceDeclaration => {
 							const parsedSourceValue = cssValueParser(sourceDeclaration.value)
+							const urlPromises: Promise<void>[] = []
 							parsedSourceValue.walk(node => {
 								if (node.type === 'function' && node.value === 'url' && node.nodes[0]) {
 									const urlArgumentNode = node.nodes[0]
 									if (urlArgumentNode.type === 'string' || urlArgumentNode.type === 'word') {
-										promises.push(inlineCssFontUrlArgumentNode(urlArgumentNode))
+										urlPromises.push(inlineCssFontUrlArgumentNode(urlArgumentNode))
 									}
 								}
 							})
-							sourceDeclaration.value = cssValueParser.stringify(parsedSourceValue.nodes)
+							// Update the declaration once the URLs were replaced
+							promises.push(
+								Promise.all(urlPromises).then(() => {
+									sourceDeclaration.value = cssValueParser.stringify(parsedSourceValue.nodes)
+								})
+							)
 						})
 					})
 					await Promise.all(promises)
@@ -106,18 +112,13 @@ async function inlineCssFontUrlArgumentNode(
 	try {
 		const url = new URL(unescapeStringValue(urlArgumentNode.value))
 		const blob = await withTimeout(10000, `Timeout fetching ${url.href}`, () => fetchResource(url.href))
-		if (
-			!blob.type.startsWith('font/') &&
-			!blob.type.startsWith('application/font-') &&
-			!blob.type.startsWith('application/x-font-') &&
-			!blob.type.startsWith('image/svg+xml') &&
-			!blob.type.startsWith('application/vnd.ms-fontobject')
-		) {
+		const fontType = await getFontType(blob)
+		if (!fontType) {
 			throw new Error(
 				`Invalid response MIME type inlining font at ${url.href}: Expected font MIME type, got ${blob.type}`
 			)
 		}
-		const dataUrl = await blobToDataURL(blob)
+		const dataUrl = await blobToDataURL(fontType === blob.type ? blob : new Blob([blob], { type: fontType }))
 		urlArgumentNode.value = dataUrl.href
 	} catch (error) {
 		console.error(`Error inlining ${urlArgumentNode.value}`, error)
@@ -135,6 +136,33 @@ const getHref = (element: SVGImageElement): string =>
 	element.getAttribute('xlink:href') ||
 	element.getAttribute('href') ||
 	element.href.baseVal
+
+const FONT_SIGNATURES: [signature: string, type: string][] = [
+	['wOF2', 'font/woff2'],
+	['wOFF', 'font/woff'],
+	['OTTO', 'font/otf'],
+	['\x00\x01\x00\x00', 'font/ttf'],
+	['true', 'font/ttf'],
+	['ttcf', 'font/collection'],
+]
+
+/**
+ * Returns the MIME type of a font, or `undefined` if the blob is not a font.
+ * Many servers serve fonts as `application/octet-stream` or other generic types, so the file signature is checked.
+ */
+async function getFontType(blob: Blob): Promise<string | undefined> {
+	if (
+		blob.type.startsWith('font/') ||
+		blob.type.startsWith('application/font-') ||
+		blob.type.startsWith('application/x-font-') ||
+		blob.type.startsWith('image/svg+xml') ||
+		blob.type.startsWith('application/vnd.ms-fontobject')
+	) {
+		return blob.type
+	}
+	const signature = String.fromCharCode(...new Uint8Array(await blob.slice(0, 4).arrayBuffer()))
+	return FONT_SIGNATURES.find(([fontSignature]) => fontSignature === signature)?.[1]
+}
 
 async function fetchResource(url: string): Promise<Blob> {
 	assert(url, 'No URL passed')
