@@ -35,5 +35,14 @@ test('renders list markers', async ({ page }, testInfo) => {
 
 test('does not leave marker elements in the page', async ({ page }) => {
 	await capture(page, 'lists.html')
-	expect(await page.locator('[data-pseudo-element], [data-pseudo-element-owner]').count()).toBe(0)
+	expect(await page.locator('[data-pseudo-element], [data-hidden-pseudo-elements]').count()).toBe(0)
+	// The stylesheets that hide the rendered pseudo elements are removed
+	expect(
+		await page.evaluate(
+			() =>
+				[...document.querySelectorAll('style')].filter(style =>
+					style.textContent?.includes('data-hidden-pseudo-elements')
+				).length
+		)
+	).toBe(0)
 })

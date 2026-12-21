@@ -31,6 +31,12 @@ export interface TraversalContext {
 
 	readonly labels: Map<HTMLLabelElement, string>
 	readonly getUniqueId: (prefix: string) => string
+
+	/**
+	 * The `<style>` elements that hide rendered pseudo elements, one per document or shadow root. They are added on
+	 * first use and removed after the traversal.
+	 */
+	readonly pseudoElementStyles: Map<Node, HTMLStyleElement>
 	readonly options: Required<DomToSvgOptions>
 }
 

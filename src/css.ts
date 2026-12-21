@@ -101,8 +101,28 @@ export const unescapeStringValue = (value: string): string =>
 		// Replace all other escapes (quotes, backslash, etc)
 		.replace(/\\(.)/g, '$1')
 
+let standardProperties: readonly string[] = []
+
+/**
+ * Returns the names of the properties of a computed style declaration, without custom properties.
+ *
+ * Custom properties are already resolved in the other properties, and pages can define thousands of them (e.g. design
+ * tokens on `:root`), which makes iterating over all properties of every element very slow. All computed styles have
+ * the same standard properties, so they are only enumerated once.
+ */
+export function getStandardProperties(styles: CSSStyleDeclaration): readonly string[] {
+	// The computed styles of elements that are not in a document are empty
+	if (standardProperties.length === 0) {
+		standardProperties = [...styles].filter(property => !property.startsWith('--'))
+	}
+	return standardProperties
+}
+
+/**
+ * Copies computed styles to the inline styles of another element. Custom properties are not copied.
+ */
 export function copyCssStyles(from: CSSStyleDeclaration, to: CSSStyleDeclaration): void {
-	for (const property of from) {
-		to.setProperty(property, from.getPropertyValue(property), from.getPropertyPriority(property))
+	for (const property of getStandardProperties(from)) {
+		to.setProperty(property, from.getPropertyValue(property))
 	}
 }

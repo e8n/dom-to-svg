@@ -45,3 +45,23 @@ test('pseudo elements do not change the styles of siblings', async ({ page }, te
 	expect(Math.abs(markerX - summaryLeft)).toBeLessThan(2)
 	expect(await compareRendering(page, result, testInfo)).toBeLessThan(0.01)
 })
+
+test('does not add a stylesheet for each pseudo element', async ({ page }) => {
+	await page.goto('/fixtures/pseudo-elements.html')
+	await page.addScriptTag({ url: '/dom-to-svg.js' })
+	const { addedStyles, renderedPseudoElements } = await page.evaluate(() => {
+		// Adding or removing a stylesheet invalidates the styles of the whole document, which is very slow on pages
+		// with large stylesheets when done for each element.
+		const observer = new MutationObserver(() => {})
+		observer.observe(document, { childList: true, subtree: true })
+		const svg = domToSvg.documentToSVG(document)
+		const records = observer.takeRecords()
+		observer.disconnect()
+		return {
+			addedStyles: records.flatMap(record => [...record.addedNodes]).filter(node => node.nodeName === 'STYLE').length,
+			renderedPseudoElements: svg.querySelectorAll('[data-tag="span"]').length,
+		}
+	})
+	expect(renderedPseudoElements).toBeGreaterThan(3)
+	expect(addedStyles).toBe(1)
+})

@@ -1,7 +1,7 @@
 import cssValueParser from 'postcss-value-parser'
 
 import { getAccessibilityAttributes } from './accessibility.js'
-import { copyCssStyles, isTransparent, isVisible, unescapeStringValue } from './css.js'
+import { copyCssStyles, getStandardProperties, isTransparent, isVisible, unescapeStringValue } from './css.js'
 import {
 	svgNamespace,
 	hasStyle,
@@ -163,47 +163,48 @@ export function handleElement(element: Element, context: Readonly<TraversalConte
 		// Handle ::before and ::after by creating temporary child elements in the DOM.
 		// Avoid infinite loop, in case `element` already is already a synthetic element created by us for a pseudo element.
 		if (isHTMLElement(element) && !element.dataset.pseudoElement) {
-			// The content of shadow hosts is rendered from the shadow root
-			const container = getShadowRoot(element) ?? element
-			const handlePseudoElement = (pseudoSelector: '::before' | '::after', position: 'prepend' | 'append'): void => {
-				const pseudoElementStyles = window.getComputedStyle(element, pseudoSelector)
-				const content = cssValueParser(pseudoElementStyles.content).nodes.find(
-					isTaggedUnionMember('type', 'string' as const)
-				)
-				if (!content) {
-					return
-				}
-				const text = unescapeStringValue(content.value)
-				// Pseudo elements without text and box decorations (like clearfixes) don't need to be rendered.
-				// Leave them in place, as they can affect the layout.
-				if (!text && !hasBoxDecoration(pseudoElementStyles)) {
-					return
-				}
-				// Pseudo elements are inline by default (like a span)
-				const span = element.ownerDocument.createElement('span')
-				span.dataset.pseudoElement = pseudoSelector
-				copyCssStyles(pseudoElementStyles, span.style)
-				span.textContent = text
-				element.dataset.pseudoElementOwner = id
-				cleanupFunctions.push(() => element.removeAttribute('data-pseudo-element-owner'))
-				// Hide the *actual* pseudo element temporarily while we have a real DOM equivalent in the DOM
-				addTemporaryStyles(
-					element,
-					`[data-pseudo-element-owner="${id}"]${pseudoSelector} { display: none !important; }`,
+			// Only read styles here: inserting elements invalidates styles and layout, so only do it if needed.
+			const before = createPseudoElementSpan(element, '::before')
+			const after = createPseudoElementSpan(element, '::after')
+			const marker = createListMarkerSpan(element, styles)
+			if (before || after || marker) {
+				// Read before hiding the marker, `list-style: none` resets the position
+				const markerInside = styles.listStylePosition === 'inside'
+				// The content of shadow hosts is rendered from the shadow root
+				const container = getShadowRoot(element) ?? element
+				preserveStyles(
+					[element, ...container.children],
+					() => {
+						// Hide the *actual* pseudo elements temporarily while we have a real DOM equivalent in the DOM
+						const hidden: HiddenPseudoElement[] = []
+						if (before) {
+							hidden.push('before')
+						}
+						if (after) {
+							hidden.push('after')
+						}
+						// Markers outside of the content don't take space, the span is positioned next to them.
+						if (marker && markerInside) {
+							hidden.push('marker')
+						}
+						if (hidden.length > 0) {
+							hidePseudoElements(element, hidden, context, cleanupFunctions)
+						}
+						if (before) {
+							container.prepend(before)
+							cleanupFunctions.push(() => before.remove())
+						}
+						if (after) {
+							container.append(after)
+							cleanupFunctions.push(() => after.remove())
+						}
+						if (marker) {
+							insertListMarker(element, styles, marker, markerInside, cleanupFunctions)
+						}
+					},
 					cleanupFunctions
 				)
-				container[position](span)
-				cleanupFunctions.push(() => span.remove())
 			}
-			preserveStyles(
-				[element, ...container.children],
-				() => {
-					handlePseudoElement('::before', 'prepend')
-					handlePseudoElement('::after', 'append')
-					handleListMarker(element, styles, id, cleanupFunctions)
-				},
-				cleanupFunctions
-			)
 		}
 
 		if (rectanglesIntersect) {
@@ -346,19 +347,77 @@ const hasBoxDecoration = (styles: CSSStyleDeclaration): boolean =>
 	(styles.outlineStyle !== 'none' && parseFloat(styles.outlineWidth) > 0)
 
 /**
- * Adds CSS rules until cleanup, without changing the siblings of the element (which could change their styles).
+ * Creates a span with the content and styles of the `::before` or `::after` pseudo element of the given element, or
+ * returns `undefined` if the pseudo element does not need to be rendered.
  */
-function addTemporaryStyles(element: Element, css: string, cleanupFunctions: (() => void)[]): void {
-	const style = element.ownerDocument.createElement('style')
-	style.textContent = css
-	const root = element.getRootNode()
-	if (isShadowRoot(root)) {
-		// Rules only apply in their own shadow tree
-		root.append(style)
-	} else {
-		;(element.ownerDocument.head ?? element.ownerDocument.documentElement).append(style)
+function createPseudoElementSpan(
+	element: HTMLElement,
+	pseudoSelector: '::before' | '::after'
+): HTMLSpanElement | undefined {
+	const pseudoElementStyles = element.ownerDocument.defaultView!.getComputedStyle(element, pseudoSelector)
+	const content = cssValueParser(pseudoElementStyles.content).nodes.find(isTaggedUnionMember('type', 'string' as const))
+	if (!content) {
+		return undefined
 	}
-	cleanupFunctions.push(() => style.remove())
+	const text = unescapeStringValue(content.value)
+	// Pseudo elements without text and box decorations (like clearfixes) don't need to be rendered.
+	// Leave them in place, as they can affect the layout.
+	if (!text && !hasBoxDecoration(pseudoElementStyles)) {
+		return undefined
+	}
+	// Pseudo elements are inline by default (like a span)
+	const span = element.ownerDocument.createElement('span')
+	span.dataset.pseudoElement = pseudoSelector
+	copyCssStyles(pseudoElementStyles, span.style)
+	span.textContent = text
+	return span
+}
+
+type HiddenPseudoElement = 'before' | 'after' | 'marker'
+
+const HIDDEN_PSEUDO_ELEMENTS_ATTRIBUTE = 'data-hidden-pseudo-elements'
+
+const HIDDEN_PSEUDO_ELEMENTS_CSS = `
+[${HIDDEN_PSEUDO_ELEMENTS_ATTRIBUTE}~="before"]::before,
+[${HIDDEN_PSEUDO_ELEMENTS_ATTRIBUTE}~="after"]::after {
+	display: none !important;
+}
+[${HIDDEN_PSEUDO_ELEMENTS_ATTRIBUTE}~="marker"] {
+	list-style: none !important;
+}
+`
+
+/**
+ * Hides the given pseudo elements of the element until cleanup.
+ *
+ * Adding and removing a stylesheet invalidates the styles of the whole document (or shadow tree), which is very slow
+ * on pages with large stylesheets when done for each element. Instead, one stylesheet per document or shadow root is
+ * added on first use (and removed after the traversal), and the pseudo elements are hidden with an attribute, which
+ * only invalidates the styles of the element.
+ *
+ * The stylesheet is not inserted next to the element so that the siblings of the element (which could change their
+ * styles through structural selectors) are not changed.
+ */
+function hidePseudoElements(
+	element: HTMLElement,
+	pseudoElements: HiddenPseudoElement[],
+	context: Pick<TraversalContext, 'pseudoElementStyles'>,
+	cleanupFunctions: (() => void)[]
+): void {
+	const root = element.getRootNode()
+	if (!context.pseudoElementStyles.has(root)) {
+		const style = element.ownerDocument.createElement('style')
+		style.textContent = HIDDEN_PSEUDO_ELEMENTS_CSS
+		if (isShadowRoot(root)) {
+			// Rules only apply in their own shadow tree
+			root.append(style)
+		} else {
+			;(element.ownerDocument.head ?? element.ownerDocument.documentElement).append(style)
+		}
+		context.pseudoElementStyles.set(root, style)
+	}
+	element.setAttribute(HIDDEN_PSEUDO_ELEMENTS_ATTRIBUTE, pseudoElements.join(' '))
+	cleanupFunctions.push(() => element.removeAttribute(HIDDEN_PSEUDO_ELEMENTS_ATTRIBUTE))
 }
 
 /**
@@ -370,21 +429,15 @@ function preserveStyles(elements: Element[], insert: () => void, cleanupFunction
 	const snapshots = elements.filter(hasStyle).map(element => {
 		const styles = element.ownerDocument.defaultView!.getComputedStyle(element)
 		const values = new Map<string, string>()
-		for (const property of styles) {
-			// Custom properties are already resolved in the other properties.
+		for (const property of getStandardProperties(styles)) {
 			// `list-style` is changed on purpose to hide list markers.
-			if (!property.startsWith('--') && !property.startsWith('list-style')) {
+			if (!property.startsWith('list-style')) {
 				values.set(property, styles.getPropertyValue(property))
 			}
 		}
 		return { element, styles, values }
 	})
-	const cleanupCount = cleanupFunctions.length
 	insert()
-	if (cleanupFunctions.length === cleanupCount) {
-		// Nothing was inserted
-		return
-	}
 	for (const { element, styles, values } of snapshots) {
 		const changed = [...values].filter(([property, value]) => styles.getPropertyValue(property) !== value)
 		if (changed.length === 0) {
@@ -410,17 +463,13 @@ function preserveStyles(elements: Element[], insert: () => void, cleanupFunction
 }
 
 /**
- * Renders the `::marker` of list items (numbers, bullets) by temporarily inserting a real element into the DOM.
+ * Creates a span with the text and styles of the `::marker` of list items (numbers, bullets), or returns `undefined`
+ * if the element has no textual marker.
  */
-function handleListMarker(
-	element: HTMLElement,
-	styles: CSSStyleDeclaration,
-	id: string,
-	cleanupFunctions: (() => void)[]
-): void {
+function createListMarkerSpan(element: HTMLElement, styles: CSSStyleDeclaration): HTMLSpanElement | undefined {
 	const markerText = getListMarkerText(element, styles)
 	if (!markerText) {
-		return
+		return undefined
 	}
 	const window = element.ownerDocument.defaultView!
 	const markerStyles = window.getComputedStyle(element, '::marker')
@@ -442,16 +491,22 @@ function handleListMarker(
 	span.style.whiteSpace = 'pre'
 	span.style.display = 'inline'
 	span.textContent = markerText
+	return span
+}
 
-	if (styles.listStylePosition === 'inside') {
+/**
+ * Renders the `::marker` of list items by temporarily inserting the span created by `createListMarkerSpan()`.
+ * Markers inside the content must be hidden with `hidePseudoElements()`.
+ */
+function insertListMarker(
+	element: HTMLElement,
+	styles: CSSStyleDeclaration,
+	span: HTMLSpanElement,
+	inside: boolean,
+	cleanupFunctions: (() => void)[]
+): void {
+	if (inside) {
 		// The marker is an inline box at the start of the content. Replace it with the span (which takes the same space).
-		element.dataset.pseudoElementOwner = id
-		cleanupFunctions.push(() => element.removeAttribute('data-pseudo-element-owner'))
-		addTemporaryStyles(
-			element,
-			`[data-pseudo-element-owner="${id}"] { list-style: none !important; }`,
-			cleanupFunctions
-		)
 		element.prepend(span)
 	} else {
 		// The marker sits outside of the principal box, ending where the content starts.

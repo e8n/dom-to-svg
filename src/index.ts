@@ -36,19 +36,27 @@ export function elementToSVG(element: Element, options?: DomToSvgOptions): XMLDo
 	// Copy @font-face rules
 	svgElement.append(...createFontFaceStyles(element.ownerDocument, svgDocument))
 
-	walkNode(element, {
-		svgDocument,
-		currentSvgParent: svgElement,
-		stackingLayers: createStackingLayers(svgElement),
-		parentStackingLayer: svgElement,
-		getUniqueId: createIdGenerator(),
-		labels: new Map<HTMLLabelElement, string>(),
-		ancestorMasks: [],
-		options: {
-			captureArea: options?.captureArea ?? element.getBoundingClientRect(),
-			keepLinks: options?.keepLinks !== false,
-		},
-	})
+	const pseudoElementStyles = new Map<Node, HTMLStyleElement>()
+	try {
+		walkNode(element, {
+			svgDocument,
+			currentSvgParent: svgElement,
+			stackingLayers: createStackingLayers(svgElement),
+			parentStackingLayer: svgElement,
+			getUniqueId: createIdGenerator(),
+			labels: new Map<HTMLLabelElement, string>(),
+			pseudoElementStyles,
+			ancestorMasks: [],
+			options: {
+				captureArea: options?.captureArea ?? element.getBoundingClientRect(),
+				keepLinks: options?.keepLinks !== false,
+			},
+		})
+	} finally {
+		for (const style of pseudoElementStyles.values()) {
+			style.remove()
+		}
+	}
 
 	const bounds = options?.captureArea ?? element.getBoundingClientRect()
 	svgElement.setAttribute('width', bounds.width.toString())
