@@ -43,6 +43,11 @@ export function handleElement(element: Element, context: Readonly<TraversalConte
 		}
 
 		const styles = window.getComputedStyle(element)
+		// Elements with `display: none` and their descendants are not rendered. Descendants can still have a
+		// rendered style, e.g. inline SVG icons in hidden dialogs and error messages.
+		if (styles.display === 'none') {
+			return
+		}
 		const parentStyles = element.parentElement && window.getComputedStyle(element.parentElement)
 
 		// The intersection with the capture area is checked with the transformed bounds
