@@ -29,7 +29,7 @@
 		"build": "tsc -p .",
 		"watch": "tsc -p . -w",
 		"prepare": "tsc -p . && (husky || true)",
-		"eslint": "eslint 'src/**/*.ts' 'test/**/*.ts'",
+		"eslint": "eslint src test eslint.config.js prettier.config.js",
 		"prettier": "prettier --check '**/*.{yml,ts,js,json}'",
 		"typecheck": "tsc -p . --noEmit && tsc -p test",
 		"test": "playwright test"
@@ -50,6 +50,7 @@
 		"@types/pngjs": "^6.0.5",
 		"esbuild": "^0.28.2",
 		"eslint": "^9.39.0",
+		"globals": "^17.15.0",
 		"husky": "^9.1.7",
 		"pixelmatch": "^7.2.0",
 		"pngjs": "^7.0.0",
