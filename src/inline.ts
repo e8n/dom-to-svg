@@ -2,7 +2,7 @@ import * as postcss from 'postcss'
 import cssValueParser from 'postcss-value-parser'
 
 import { unescapeStringValue } from './css.js'
-import { isSVGImageElement, isSVGStyleElement, svgNamespace } from './dom.js'
+import { isSVGImageElement, isSVGStyleElement, svgNamespace, xlinkNamespace } from './dom.js'
 import { handleSvgNode } from './svg.js'
 import { withTimeout, assert } from './util.js'
 
@@ -19,9 +19,8 @@ export async function inlineResources(element: Element): Promise<void> {
 		...[...element.children].map(inlineResources),
 		(async () => {
 			if (isSVGImageElement(element)) {
-				const blob = await withTimeout(10000, `Timeout fetching ${element.href.baseVal}`, () =>
-					fetchResource(element.href.baseVal)
-				)
+				const href = getHref(element)
+				const blob = await withTimeout(10000, `Timeout fetching ${href}`, () => fetchResource(href))
 				if (blob.type === 'image/svg+xml') {
 					// If the image is an SVG, inline it into the output SVG.
 					// Some tools (e.g. Figma) do not support nested SVG.
@@ -63,7 +62,7 @@ export async function inlineResources(element: Element): Promise<void> {
 				} else {
 					// Inline binary images as base64 data: URL
 					const dataUrl = await blobToDataURL(blob)
-					element.dataset.src = element.href.baseVal
+					element.dataset.src = href
 					element.setAttribute('xlink:href', dataUrl.href)
 				}
 			} else if (isSVGStyleElement(element)) {
@@ -124,6 +123,18 @@ async function inlineCssFontUrlArgumentNode(
 		console.error(`Error inlining ${urlArgumentNode.value}`, error)
 	}
 }
+
+/**
+ * Returns the URL of an <image>.
+ *
+ * `element.href.baseVal` is not enough: elements created by `elementToSVG()` have an `xlink:href` attribute without
+ * namespace (it only gets a namespace once the SVG is serialized and parsed again), which Chrome does not reflect.
+ */
+const getHref = (element: SVGImageElement): string =>
+	element.getAttributeNS(xlinkNamespace, 'href') ||
+	element.getAttribute('xlink:href') ||
+	element.getAttribute('href') ||
+	element.href.baseVal
 
 async function fetchResource(url: string): Promise<Blob> {
 	assert(url, 'No URL passed')
