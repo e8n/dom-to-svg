@@ -67,6 +67,12 @@ export async function inlineResources(element: Element): Promise<void> {
 				}
 			} else if (isSVGStyleElement(element)) {
 				try {
+					const stylesheetHref = element.dataset.stylesheetHref
+					if (stylesheetHref) {
+						// Cross-origin stylesheet that couldn't be read from the document
+						element.textContent = await fetchFontFaceRules(stylesheetHref)
+						delete element.dataset.stylesheetHref
+					}
 					const promises: Promise<void>[] = []
 					// Walk the stylesheet and replace @font-face src URLs with data URIs
 					const parsedSheet = postcss.parse(element.textContent ?? '')
@@ -162,6 +168,48 @@ async function getFontType(blob: Blob): Promise<string | undefined> {
 	}
 	const signature = String.fromCharCode(...new Uint8Array(await blob.slice(0, 4).arrayBuffer()))
 	return FONT_SIGNATURES.find(([fontSignature]) => fontSignature === signature)?.[1]
+}
+
+/**
+ * Fetches a stylesheet and returns its @font-face rules (including the ones of imported stylesheets) with URLs
+ * resolved to absolute URLs.
+ */
+async function fetchFontFaceRules(href: string, depth = 0): Promise<string> {
+	const response = await withTimeout(10000, `Timeout fetching ${href}`, () => fetchResource(href))
+	const stylesheet = postcss.parse(await response.text())
+	const rules: string[] = []
+	const imports: Promise<string>[] = []
+	stylesheet.walkAtRules(atRule => {
+		if (atRule.name === 'import' && depth < 5) {
+			const importUrl = cssValueParser(atRule.params).nodes.find(
+				node => node.type === 'string' || (node.type === 'function' && node.value === 'url')
+			)
+			const value = importUrl?.type === 'function' ? importUrl.nodes[0]?.value : importUrl?.value
+			if (value) {
+				imports.push(
+					fetchFontFaceRules(new URL(unescapeStringValue(value), href).href, depth + 1).catch(error => {
+						console.error('Error fetching imported stylesheet', value, error)
+						return ''
+					})
+				)
+			}
+		} else if (atRule.name === 'font-face') {
+			atRule.walkDecls('src', declaration => {
+				const parsedSourceValue = cssValueParser(declaration.value)
+				parsedSourceValue.walk(node => {
+					if (node.type === 'function' && node.value === 'url' && node.nodes[0]) {
+						const urlArgumentNode = node.nodes[0]
+						if (urlArgumentNode.type === 'string' || urlArgumentNode.type === 'word') {
+							urlArgumentNode.value = new URL(unescapeStringValue(urlArgumentNode.value), href).href
+						}
+					}
+				})
+				declaration.value = cssValueParser.stringify(parsedSourceValue.nodes)
+			})
+			rules.push(atRule.toString())
+		}
+	})
+	return [...(await Promise.all(imports)), ...rules].filter(Boolean).join('\n')
 }
 
 async function fetchResource(url: string): Promise<Blob> {

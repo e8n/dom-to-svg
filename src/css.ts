@@ -1,4 +1,5 @@
 export const isCSSFontFaceRule = (rule: CSSRule): rule is CSSFontFaceRule => rule.type === CSSRule.FONT_FACE_RULE
+export const isCSSImportRule = (rule: CSSRule): rule is CSSImportRule => rule.type === CSSRule.IMPORT_RULE
 
 export const isInline = (styles: CSSStyleDeclaration): boolean =>
 	styles.displayOutside === 'inline' || styles.display.startsWith('inline-')

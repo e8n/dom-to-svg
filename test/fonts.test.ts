@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 
 import { capture, compareRendering, querySvg } from './helpers.js'
 
-test('embeds fonts', async ({ page }, testInfo) => {
+test('embeds fonts of all stylesheets', async ({ page }, testInfo) => {
 	const result = await capture(page, 'fonts.html')
 	const fontFaces = await querySvg(page, result.svg, svg =>
 		[...svg.querySelectorAll('style')]
@@ -12,6 +12,12 @@ test('embeds fonts', async ({ page }, testInfo) => {
 			.map(([, family, type]) => `${family} ${type}`)
 			.sort()
 	)
-	expect(fontFaces).toEqual(['Linked data:font/woff2'])
+	expect(fontFaces).toEqual([
+		'Cross Origin data:font/woff2',
+		'Imported data:font/woff2',
+		'In Media data:font/woff2',
+		'Inline data:font/woff2',
+		'Linked data:font/woff2',
+	])
 	expect(await compareRendering(page, result, testInfo)).toBeLessThan(0.01)
 })

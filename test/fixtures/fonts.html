@@ -3,7 +3,12 @@
 	<head>
 		<meta charset="utf-8" />
 		<link rel="stylesheet" href="fonts/linked.css" />
+		<link rel="stylesheet" href="http://127.0.0.1:8086/fixtures/fonts/cross-origin.css?cors" />
 		<style>
+			@font-face {
+				font-family: 'Inline';
+				src: url('fonts/source-sans-3.woff2') format('woff2');
+			}
 			body {
 				margin: 0;
 				padding: 10px;
@@ -15,6 +20,10 @@
 		</style>
 	</head>
 	<body>
+		<p style="font-family: 'Inline', monospace">Inline font-face</p>
 		<p style="font-family: 'Linked', monospace">Linked font-face</p>
+		<p style="font-family: 'Imported', monospace">Imported font-face</p>
+		<p style="font-family: 'In Media', monospace">Font-face in media rule</p>
+		<p style="font-family: 'Cross Origin', monospace">Cross-origin font-face</p>
 	</body>
 </html>

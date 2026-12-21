@@ -1,0 +1,5 @@
+/* Served from another origin. The font is served as application/octet-stream. */
+@font-face {
+	font-family: 'Cross Origin';
+	src: url('source-sans-3.woff2?cors&octet-stream') format('woff2');
+}

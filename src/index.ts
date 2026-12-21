@@ -1,7 +1,7 @@
 import * as postcss from 'postcss'
 import cssValueParser from 'postcss-value-parser'
 
-import { isCSSFontFaceRule, unescapeStringValue } from './css.js'
+import { isCSSFontFaceRule, isCSSImportRule, unescapeStringValue } from './css.js'
 import { svgNamespace, xlinkNamespace } from './dom.js'
 import { createStackingLayers } from './stacking.js'
 import { DomToSvgOptions, walkNode } from './traversal.js'
@@ -27,39 +27,7 @@ export function elementToSVG(element: Element, options?: DomToSvgOptions): XMLDo
 	)
 
 	// Copy @font-face rules
-	const styleElement = svgDocument.createElementNS(svgNamespace, 'style')
-	for (const styleSheet of element.ownerDocument.styleSheets) {
-		try {
-			// Make font URLs absolute (need to be resolved relative to the stylesheet)
-			for (const rule of styleSheet.rules ?? []) {
-				if (!isCSSFontFaceRule(rule)) {
-					continue
-				}
-				const styleSheetHref = rule.parentStyleSheet?.href
-				if (styleSheetHref) {
-					// Note: Firefox does not implement rule.style.src, need to use rule.style.getPropertyValue()
-					const parsedSourceValue = cssValueParser(rule.style.getPropertyValue('src'))
-					parsedSourceValue.walk(node => {
-						if (node.type === 'function' && node.value === 'url' && node.nodes[0]) {
-							const urlArgumentNode = node.nodes[0]
-							if (urlArgumentNode.type === 'string' || urlArgumentNode.type === 'word') {
-								urlArgumentNode.value = new URL(unescapeStringValue(urlArgumentNode.value), styleSheetHref).href
-							}
-						}
-					})
-					// Firefox does not support changing `src` on CSSFontFaceRule declarations, need to use PostCSS.
-					const updatedFontFaceRule = postcss.parse(rule.cssText)
-					updatedFontFaceRule.walkDecls('src', declaration => {
-						declaration.value = cssValueParser.stringify(parsedSourceValue.nodes)
-					})
-					styleElement.append(updatedFontFaceRule.toString() + '\n')
-				}
-			}
-		} catch (error) {
-			console.error('Error resolving @font-face src URLs for styleSheet, skipping', styleSheet, error)
-		}
-	}
-	svgElement.append(styleElement)
+	svgElement.append(...createFontFaceStyles(element.ownerDocument, svgDocument))
 
 	walkNode(element, {
 		svgDocument,
@@ -81,6 +49,76 @@ export function elementToSVG(element: Element, options?: DomToSvgOptions): XMLDo
 	svgElement.setAttribute('viewBox', `${bounds.x} ${bounds.y} ${bounds.width} ${bounds.height}`)
 
 	return svgDocument
+}
+
+/**
+ * Creates <style> elements with all @font-face rules of the document, with URLs made absolute.
+ *
+ * Stylesheets that can't be read because they are cross-origin get an empty <style> with a `data-stylesheet-href`
+ * attribute. `inlineResources()` fetches them and fills in their @font-face rules.
+ */
+function createFontFaceStyles(document: Document, svgDocument: XMLDocument): SVGStyleElement[] {
+	const styleElement = svgDocument.createElementNS(svgNamespace, 'style')
+	const styleElements = [styleElement]
+	const visit = (styleSheet: CSSStyleSheet, href: string | null): void => {
+		let rules: CSSRuleList
+		try {
+			rules = styleSheet.cssRules
+		} catch {
+			// Cross-origin stylesheet
+			if (href) {
+				const placeholder = svgDocument.createElementNS(svgNamespace, 'style')
+				placeholder.dataset.stylesheetHref = href
+				styleElements.push(placeholder)
+			}
+			return
+		}
+		// URLs in a stylesheet are relative to the stylesheet. For <style> elements, that's the document base URL.
+		const baseUrl = styleSheet.href ?? document.baseURI
+		visitRules(rules, baseUrl)
+	}
+	const visitRules = (rules: CSSRuleList, baseUrl: string): void => {
+		for (const rule of rules) {
+			try {
+				if (isCSSFontFaceRule(rule)) {
+					styleElement.append(resolveFontFaceUrls(rule, baseUrl) + '\n')
+				} else if (isCSSImportRule(rule)) {
+					if (rule.styleSheet) {
+						visit(rule.styleSheet, new URL(rule.href, baseUrl).href)
+					}
+				} else if ('cssRules' in rule) {
+					// @media, @supports, @layer etc.
+					visitRules((rule as CSSGroupingRule).cssRules, baseUrl)
+				}
+			} catch (error) {
+				console.error('Error copying @font-face rule, skipping', rule, error)
+			}
+		}
+	}
+	for (const styleSheet of document.styleSheets) {
+		visit(styleSheet, styleSheet.href)
+	}
+	return styleElements
+}
+
+/** Returns the CSS text of a @font-face rule with all URLs resolved relative to the given base URL. */
+function resolveFontFaceUrls(rule: CSSFontFaceRule, baseUrl: string): string {
+	// Note: Firefox does not implement rule.style.src, need to use rule.style.getPropertyValue()
+	const parsedSourceValue = cssValueParser(rule.style.getPropertyValue('src'))
+	parsedSourceValue.walk(node => {
+		if (node.type === 'function' && node.value === 'url' && node.nodes[0]) {
+			const urlArgumentNode = node.nodes[0]
+			if (urlArgumentNode.type === 'string' || urlArgumentNode.type === 'word') {
+				urlArgumentNode.value = new URL(unescapeStringValue(urlArgumentNode.value), baseUrl).href
+			}
+		}
+	})
+	// Firefox does not support changing `src` on CSSFontFaceRule declarations, need to use PostCSS.
+	const updatedFontFaceRule = postcss.parse(rule.cssText)
+	updatedFontFaceRule.walkDecls('src', declaration => {
+		declaration.value = cssValueParser.stringify(parsedSourceValue.nodes)
+	})
+	return updatedFontFaceRule.toString()
 }
 
 export { inlineResources } from './inline.js'

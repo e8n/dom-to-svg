@@ -1,5 +1,13 @@
+@import url('imported.css');
+
 @font-face {
 	font-family: 'Linked';
-	/* Many servers serve fonts as application/octet-stream */
-	src: url('source-sans-3.woff2?octet-stream') format('woff2');
+	src: url('source-sans-3.woff2') format('woff2');
+}
+
+@media screen {
+	@font-face {
+		font-family: 'In Media';
+		src: url('source-sans-3.woff2') format('woff2');
+	}
 }
