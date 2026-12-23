@@ -81,7 +81,9 @@ export function handleFormControl(
 		return
 	}
 	if (BUTTON_INPUT_TYPES.has(type)) {
-		const label = input.value || (type === 'submit' ? 'Submit' : type === 'reset' ? 'Reset' : '')
+		// The default label is only used without a value attribute. Buttons with an empty value have no label.
+		const defaultLabel = type === 'submit' ? 'Submit' : type === 'reset' ? 'Reset' : ''
+		const label = input.hasAttribute('value') ? input.value : defaultLabel
 		renderTextMirror(input, styles, bounds, label, { multiLine: false, center: true, context })
 		return
 	}

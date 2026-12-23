@@ -37,6 +37,13 @@ test('renders form control content', async ({ page }, testInfo) => {
 	expect(await compareRendering(page, result, testInfo)).toBeLessThan(0.02)
 })
 
+test('does not render the default label of buttons with an empty value', async ({ page }) => {
+	const result = await capture(page, 'forms.html', {
+		ready: () => document.querySelector('#submit')!.setAttribute('value', ''),
+	})
+	expect(await getTexts(page, result.svg)).not.toContain('Submit')
+})
+
 test('does not leave temporary elements in the page', async ({ page }) => {
 	await capture(page, 'forms.html')
 	expect(await page.evaluate(() => document.body.lastElementChild?.tagName)).toBe('DIV')
