@@ -14,7 +14,7 @@ The fork is not published to npm. Install a [release](https://github.com/e8n/dom
 GitHub, which builds it on install:
 
 ```sh
-npm install github:e8n/dom-to-svg#v0.14.0
+npm install github:e8n/dom-to-svg#v0.14.1
 ```
 
 ## Demo 📸
