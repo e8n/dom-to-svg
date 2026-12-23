@@ -1,6 +1,6 @@
 {
 	"name": "dom-to-svg",
-	"version": "0.13.2",
+	"version": "0.14.0",
 	"description": "Take SVG screenshots of DOM elements (maintained fork)",
 	"main": "lib/index.js",
 	"sideEffects": false,
@@ -10,7 +10,7 @@
 	],
 	"repository": {
 		"type": "git",
-		"url": "https://github.com/demartinomarco/dom-to-svg"
+		"url": "https://github.com/e8n/dom-to-svg"
 	},
 	"browserslist": [
 		"last 2 Chrome versions",
