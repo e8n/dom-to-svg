@@ -48,12 +48,31 @@ export const getShadowRoot = (element: Element): ShadowRoot | null =>
 	(element as Element & { openOrClosedShadowRoot?: ShadowRoot | null }).openOrClosedShadowRoot ??
 	null
 
+/** Whether the content of an element is not rendered because of `content-visibility`, e.g. for `hidden="until-found"`. */
+const isContentSkipped = (element: Element): boolean =>
+	element.ownerDocument.defaultView!.getComputedStyle(element).contentVisibility === 'hidden'
+
+/**
+ * Whether the page shows the content of a closed `<details>` element with `::details-content`. By default, browsers hide
+ * it with `content-visibility` in the internal shadow root, which is not reflected in the styles of the content.
+ */
+const isDetailsContentVisible = (element: Element): boolean =>
+	CSS.supports('selector(::details-content)') &&
+	element.ownerDocument.defaultView!.getComputedStyle(element, '::details-content').contentVisibility !== 'hidden'
+
 /**
  * Returns the children of an element in the flat tree, i.e. how they are rendered: the shadow tree of shadow hosts
  * and the nodes assigned to <slot>s.
  */
 export function getRenderedChildNodes(element: Element): Iterable<Node> {
+	if (isContentSkipped(element)) {
+		return []
+	}
 	const shadowRoot = getShadowRoot(element)
+	if (element.tagName === 'DETAILS' && !(element as HTMLDetailsElement).open && !isDetailsContentVisible(element)) {
+		const summary = [...element.children].find(child => child.tagName === 'SUMMARY')
+		return summary ? [summary] : []
+	}
 	if (shadowRoot) {
 		return shadowRoot.childNodes
 	}
