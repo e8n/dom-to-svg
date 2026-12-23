@@ -5,7 +5,7 @@ import { capture, compareRendering, querySvg } from './helpers.js'
 test('renders transformed pseudo elements', async ({ page }, testInfo) => {
 	const result = await capture(page, 'pseudo-elements.html')
 	const transforms = await querySvg(page, result.svg, svg =>
-		[...svg.querySelectorAll('[data-tag="li"] > g')].map(group => group.getAttribute('transform'))
+		[...svg.querySelectorAll('[data-tag="span"]')].map(group => group.getAttribute('transform'))
 	)
 	expect(transforms.filter(Boolean)).toHaveLength(2)
 	expect(await compareRendering(page, result, testInfo)).toBeLessThan(0.01)

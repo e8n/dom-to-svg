@@ -1,7 +1,14 @@
 import cssValueParser from 'postcss-value-parser'
 
 import { getAccessibilityAttributes } from './accessibility.js'
-import { copyCssStyles, getStandardProperties, isTransparent, isVisible, unescapeStringValue } from './css.js'
+import {
+	copyCssStyles,
+	getStandardProperties,
+	isPositioned,
+	isTransparent,
+	isVisible,
+	unescapeStringValue,
+} from './css.js'
 import {
 	svgNamespace,
 	hasStyle,
@@ -27,8 +34,7 @@ import {
 	establishesStackingContext,
 	determineStackingLayer,
 	StackingLayers,
-	sortStackingLayerChildren,
-	cleanupStackingLayerChildren,
+	finishStackingLayers,
 } from './stacking.js'
 import { handleSvgNode } from './svg.js'
 import { removeTransform } from './transform.js'
@@ -51,6 +57,8 @@ export function handleElement(element: Element, context: Readonly<TraversalConte
 			return
 		}
 		const parentStyles = element.parentElement && window.getComputedStyle(element.parentElement)
+		// Determine this before removing the transform, which establishes a stacking context
+		const isStackingContext = establishesStackingContext(styles, parentStyles)
 
 		// The intersection with the capture area is checked with the transformed bounds
 		const rectanglesIntersect = doRectanglesIntersect(element.getBoundingClientRect(), context.options.captureArea)
@@ -82,40 +90,49 @@ export function handleElement(element: Element, context: Readonly<TraversalConte
 			svgContainer.prepend(svgTitle)
 		}
 
-		// Which parent should the container itself be appended to?
-		const stackingLayerName = determineStackingLayer(styles, parentStyles)
-		const stackingLayer = stackingLayerName ? context.stackingLayers[stackingLayerName] : context.parentStackingLayer
-		if (stackingLayer) {
-			context.currentSvgParent.setAttribute(
+		// Elements in the normal flow are appended to their parent, others to a layer of the closest stacking context.
+		// List markers are only positioned because we replaced them with an element, so keep them in their list item.
+		const isListMarker = isHTMLElement(element) && element.dataset.pseudoElement === '::marker'
+		const stackingLayerName = isListMarker ? undefined : determineStackingLayer(styles, isStackingContext)
+		const clips =
+			styles.position === 'fixed' ? [] : styles.position === 'absolute' ? context.absoluteClips : context.flowClips
+		if (stackingLayerName) {
+			context.owner.setAttribute(
 				'aria-owns',
-				[context.currentSvgParent.getAttribute('aria-owns'), svgContainer.id].filter(Boolean).join(' ')
+				[context.owner.getAttribute('aria-owns'), svgContainer.id].filter(Boolean).join(' ')
 			)
+			const wrapper = wrapForStackingLayer(svgContainer, clips, context)
+			wrapper.dataset.zIndex = styles.zIndex // Used for sorting
+			context.stackingLayers[stackingLayerName].append(wrapper)
+		} else {
+			context.currentSvgParent.append(svgContainer)
 		}
-		// If the parent is within the same stacking layer, append to the parent.
-		// Otherwise append to the right stacking layer.
-		const elementToAppendTo = context.parentStackingLayer === stackingLayer ? context.currentSvgParent : stackingLayer
-		svgContainer.dataset.zIndex = styles.zIndex // Used for sorting
-		elementToAppendTo.append(svgContainer)
 
 		// If the element establishes a stacking context, create subgroups for each stacking layer.
 		let childContext: TraversalContext
 		let backgroundContainer: SVGElement
 		let ownStackingLayers: StackingLayers | undefined
-		if (establishesStackingContext(styles, parentStyles)) {
+		if (isStackingContext) {
 			ownStackingLayers = createStackingLayers(svgContainer)
 			backgroundContainer = ownStackingLayers.rootBackgroundAndBorders
 			childContext = {
 				...context,
-				currentSvgParent: svgContainer,
+				currentSvgParent: ownStackingLayers.inFlowNonPositionedDescendants,
+				owner: svgContainer,
 				stackingLayers: ownStackingLayers,
-				parentStackingLayer: stackingLayer,
+				flowClips: [],
+				absoluteClips: [],
+				link: undefined,
 			}
 		} else {
 			backgroundContainer = svgContainer
 			childContext = {
 				...context,
 				currentSvgParent: svgContainer,
-				parentStackingLayer: stackingLayer,
+				owner: svgContainer,
+				flowClips: clips,
+				absoluteClips: isPositioned(styles) ? clips : context.absoluteClips,
+				link: svgContainer.tagName === 'a' ? (svgContainer as SVGAElement) : context.link,
 			}
 		}
 
@@ -229,9 +246,18 @@ export function handleElement(element: Element, context: Readonly<TraversalConte
 			const mask = createRectangleMask(visibleRectangle, radii, 'mask-for-' + id, context)
 			svgContainer.append(mask)
 			svgContainer.setAttribute('mask', `url(#${mask.id})`)
-			childContext = {
-				...childContext,
-				ancestorMasks: [{ mask, forElement: element }, ...childContext.ancestorMasks],
+			if (isStackingContext) {
+				childContext = {
+					...childContext,
+					ancestorMasks: [{ mask, forElement: element }, ...childContext.ancestorMasks],
+				}
+			} else {
+				const flowClips = [...childContext.flowClips, mask]
+				childContext = {
+					...childContext,
+					flowClips,
+					absoluteClips: isPositioned(styles) ? flowClips : childContext.absoluteClips,
+				}
 			}
 		}
 
@@ -324,16 +350,45 @@ export function handleElement(element: Element, context: Readonly<TraversalConte
 			for (const child of getRenderedChildNodes(element)) {
 				walkNode(child, childContext)
 			}
-			if (ownStackingLayers) {
-				sortStackingLayerChildren(ownStackingLayers)
-				cleanupStackingLayerChildren(ownStackingLayers)
-			}
+		}
+		if (ownStackingLayers) {
+			finishStackingLayers(ownStackingLayers)
 		}
 	} finally {
 		for (const cleanup of cleanupFunctions) {
 			cleanup()
 		}
 	}
+}
+
+/**
+ * Wraps an element that is painted in a stacking layer in groups that apply what it would inherit from the groups of its
+ * ancestors: the masks of ancestors that clip it and the link it is in.
+ */
+function wrapForStackingLayer(
+	svgContainer: SVGElement,
+	clips: readonly SVGMaskElement[],
+	context: Pick<TraversalContext, 'svgDocument' | 'link'>
+): SVGElement {
+	let wrapper = svgContainer
+	if (context.link) {
+		const link = context.svgDocument.createElementNS(svgNamespace, 'a')
+		for (const name of ['href', 'rel', 'target', 'download']) {
+			const value = context.link.getAttribute(name)
+			if (value !== null) {
+				link.setAttribute(name, value)
+			}
+		}
+		link.append(wrapper)
+		wrapper = link
+	}
+	for (const mask of clips) {
+		const group = context.svgDocument.createElementNS(svgNamespace, 'g')
+		group.setAttribute('mask', `url(#${mask.id})`)
+		group.append(wrapper)
+		wrapper = group
+	}
+	return wrapper
 }
 
 /** Whether the box of an element is visible without any content. */
@@ -560,11 +615,15 @@ function handleIFrame(
 	svgContainer.append(group)
 	// Only render what is visible in the capture area, in the coordinates of the iframe
 	const captureArea = context.options.captureArea
+	const stackingLayers = createStackingLayers(group)
 	walkNode(iframeDocument.documentElement, {
 		...context,
-		currentSvgParent: group,
-		stackingLayers: createStackingLayers(group),
-		parentStackingLayer: group,
+		currentSvgParent: stackingLayers.inFlowNonPositionedDescendants,
+		owner: group,
+		stackingLayers,
+		flowClips: [],
+		absoluteClips: [],
+		link: undefined,
 		ancestorMasks: [],
 		options: {
 			...context.options,
@@ -576,6 +635,7 @@ function handleIFrame(
 			),
 		},
 	})
+	finishStackingLayers(stackingLayers)
 }
 
 function addBackgroundAndBorders(

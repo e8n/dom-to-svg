@@ -1,13 +1,7 @@
 export const isCSSFontFaceRule = (rule: CSSRule): rule is CSSFontFaceRule => rule.type === CSSRule.FONT_FACE_RULE
 export const isCSSImportRule = (rule: CSSRule): rule is CSSImportRule => rule.type === CSSRule.IMPORT_RULE
 
-export const isInline = (styles: CSSStyleDeclaration): boolean =>
-	styles.displayOutside === 'inline' || styles.display.startsWith('inline-')
-
 export const isPositioned = (styles: CSSStyleDeclaration): boolean => styles.position !== 'static'
-
-export const isInFlow = (styles: CSSStyleDeclaration): boolean =>
-	styles.float !== 'none' && styles.position !== 'absolute' && styles.position !== 'fixed'
 
 export const isTransparent = (color: string): boolean => color === 'transparent' || color === 'rgba(0, 0, 0, 0)'
 

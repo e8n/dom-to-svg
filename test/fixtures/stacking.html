@@ -1,0 +1,61 @@
+<!doctype html>
+<html>
+	<head>
+		<meta charset="utf-8" />
+		<style>
+			body {
+				margin: 0;
+			}
+			/* Contains fixed elements, too */
+			.case {
+				float: left;
+				width: 100px;
+				height: 100px;
+				transform: scale(1);
+			}
+			.box {
+				width: 60px;
+				height: 60px;
+			}
+			.top {
+				background: #d1242f;
+			}
+			.under {
+				background: #0969da;
+			}
+		</style>
+	</head>
+	<body>
+		<!-- z-index before normal flow -->
+		<div class="case"><div class="box top" style="position: absolute; z-index: 1"></div><div class="box under"></div></div>
+		<!-- absolute before normal flow -->
+		<div class="case"><div class="box top" style="position: absolute"></div><div class="box under"></div></div>
+		<!-- fixed before normal flow -->
+		<div class="case"><div class="box top" style="position: fixed"></div><div class="box under"></div></div>
+		<!-- z-index in stacking context -->
+		<div class="case"><div style="position: relative; z-index: 0"><div class="box top" style="position: absolute; z-index: 1"></div><div class="box under"></div></div></div>
+		<!-- z-index in positioned parent -->
+		<div class="case"><div style="position: relative; z-index: 0"><div style="position: relative"><div class="box top" style="position: absolute; z-index: 1"></div></div><div class="box under"></div></div></div>
+		<!-- order of z-index -->
+		<div class="case"><div class="box top" style="position: absolute; z-index: 2"></div><div class="box under" style="position: absolute; z-index: 1"></div></div>
+		<!-- negative z-index -->
+		<div class="case"><div class="box top"></div><div class="box under" style="position: relative; top: -60px; z-index: -1"></div></div>
+		<!-- opacity -->
+		<div class="case"><div class="box top" style="opacity: 0.99; margin-bottom: -60px"></div><div class="box under"></div></div>
+		<!-- float -->
+		<div class="case"><div class="box top" style="float: left"></div><div class="box under"></div></div>
+		<!-- transformed parent -->
+		<div class="case"><div style="transform: translateX(20px); width: 60px"><div class="box top" style="position: absolute; z-index: 1"></div><div class="box under"></div></div></div>
+		<!-- clipped by overflow -->
+		<div class="case"><div style="position: relative; overflow: hidden; width: 30px; height: 30px"><div class="box top" style="position: absolute; z-index: 1"></div></div></div>
+		<!-- not clipped by static overflow -->
+		<div class="case"><div style="overflow: hidden; width: 30px; height: 30px"><div class="box top" style="position: absolute"></div></div></div>
+		<!-- static child clipped by overflow -->
+		<div class="case"><div style="overflow: hidden; width: 30px; height: 30px"><div class="box top" style="position: relative"></div></div></div>
+		<!-- Not in a case: painted above the whole page, although it comes before other content -->
+		<div style="position: fixed; left: 0; bottom: 0; width: 800px; height: 100px; background: #1a7f37"></div>
+		<div style="clear: both; height: 500px; background: #eee">
+			<a href="#link"><span style="position: relative">Positioned text in a link</span></a>
+		</div>
+	</body>
+</html>

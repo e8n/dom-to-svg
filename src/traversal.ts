@@ -21,11 +21,23 @@ export interface DomToSvgOptions {
 export interface TraversalContext {
 	readonly svgDocument: XMLDocument
 	readonly currentSvgParent: SVGElement
-	readonly parentStackingLayer: SVGGElement
+	/** The SVG element of the parent element, which owns `currentSvgParent` */
+	readonly owner: SVGElement
+	/** The layers of the closest stacking context */
 	readonly stackingLayers: StackingLayers
 
 	/**
-	 * Masks for ancestor elements (that are `overflow: hidden`) affecting the current element, from closest to furthest.
+	 * Masks of ancestors (that are `overflow: hidden`) within the closest stacking context that clip in-flow children.
+	 * They need to be applied to elements that are painted in a stacking layer, outside of the group of the ancestor.
+	 */
+	readonly flowClips: readonly SVGMaskElement[]
+	/** Like `flowClips`, but for absolutely positioned children, which are only clipped by their containing blocks. */
+	readonly absoluteClips: readonly SVGMaskElement[]
+	/** The link around the current element within the closest stacking context, if any */
+	readonly link: SVGAElement | undefined
+
+	/**
+	 * Masks for ancestor stacking contexts (that are `overflow: hidden`) affecting the current element, from closest to furthest.
 	 */
 	readonly ancestorMasks: { mask: SVGMaskElement; forElement: Element }[]
 

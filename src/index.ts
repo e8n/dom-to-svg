@@ -3,7 +3,7 @@ import cssValueParser from 'postcss-value-parser'
 
 import { isCSSFontFaceRule, isCSSImportRule, unescapeStringValue } from './css.js'
 import { svgNamespace, xlinkNamespace } from './dom.js'
-import { createStackingLayers } from './stacking.js'
+import { createStackingLayers, finishStackingLayers } from './stacking.js'
 import { DomToSvgOptions, walkNode } from './traversal.js'
 import { createIdGenerator, getCanvasRectangle } from './util.js'
 
@@ -36,13 +36,17 @@ export function elementToSVG(element: Element, options?: DomToSvgOptions): XMLDo
 	// Copy @font-face rules
 	svgElement.append(...createFontFaceStyles(element.ownerDocument, svgDocument))
 
+	const stackingLayers = createStackingLayers(svgElement)
 	const pseudoElementStyles = new Map<Node, HTMLStyleElement>()
 	try {
 		walkNode(element, {
 			svgDocument,
-			currentSvgParent: svgElement,
-			stackingLayers: createStackingLayers(svgElement),
-			parentStackingLayer: svgElement,
+			currentSvgParent: stackingLayers.inFlowNonPositionedDescendants,
+			owner: svgElement,
+			stackingLayers,
+			flowClips: [],
+			absoluteClips: [],
+			link: undefined,
 			getUniqueId: createIdGenerator(),
 			labels: new Map<HTMLLabelElement, string>(),
 			pseudoElementStyles,
@@ -57,6 +61,8 @@ export function elementToSVG(element: Element, options?: DomToSvgOptions): XMLDo
 			style.remove()
 		}
 	}
+
+	finishStackingLayers(stackingLayers)
 
 	const bounds = options?.captureArea ?? element.getBoundingClientRect()
 	svgElement.setAttribute('width', bounds.width.toString())
