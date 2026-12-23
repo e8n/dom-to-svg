@@ -7,7 +7,7 @@ import path from 'node:path'
 
 import * as esbuild from 'esbuild'
 
-const root = path.dirname(new URL(import.meta.url).pathname)
+const root = import.meta.dirname
 const types = {
 	'.html': 'text/html; charset=utf-8',
 	'.js': 'text/javascript',
